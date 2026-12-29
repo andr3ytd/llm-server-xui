@@ -175,6 +175,9 @@
   col.nm { width:46%; } @media (max-width:900px) { col.nm { width:auto; } col.lc { width:112px; } td .loc .cut { display:none; } td .loc { justify-content:flex-start; } }  /* icons only: the path stays in Copy path */
   .ib.busy svg { animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
   #cfgDlg { width:min(760px,94vw); } #cfgDlg h2 { margin:0 0 4px; font-size:16px; font-weight:600; overflow-wrap:anywhere; } .cmdl { margin:16px 0 6px; } .foot { margin-top:20px; } .foot .sp { flex:1; }
+  #relDlg { width:min(560px,92vw); } #relDlg h2 { margin:0 0 4px; font-size:16px; font-weight:600; } #relDlg .foot a { font-size:13px; } #relErr { color:var(--bad); margin-top:14px; } #relErr:empty, #relGo[hidden] { display:none; }
+  #relNotes { max-height:44vh; overflow:auto; margin-top:16px; } #relNotes h4 { margin:16px 0 4px; font-size:14px; font-weight:600; } #relNotes h4:first-child { margin-top:0; } #relNotes h4 .mute { font-weight:400; margin-left:6px; }
+  #relNotes h5 { margin:10px 0 2px; font-size:13px; font-weight:500; color:var(--mute); } #relNotes ul { margin:4px 0; padding-left:18px; } #relNotes li { margin:3px 0; } #relNotes p { margin:4px 0; } #relNotes { overflow-wrap:anywhere; }
   #loadDlg { width:min(460px,92vw); } #loadDlg p { margin:8px 0; } #loadDlg .lcbar { justify-content:flex-end; margin-top:14px; }
   .mono.cut { direction:rtl; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .lcform { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:14px 16px; margin:16px 0; }
@@ -187,7 +190,7 @@
   /* getting started: shown instead of the dashboard until the one-time setup is done */
   body[data-view=wait] .shell, body[data-view=wait] #gs, body[data-view=gs] .shell, body[data-view=app] #gs { display:none; }
   body { display:flex; flex-direction:column; min-height:100vh; }
-  #upd { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px 14px; padding:10px 20px; background:var(--card); border-bottom:1px solid var(--line); } #upd[hidden] { display:none; }
+  #upd, #rel { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px 14px; padding:10px 20px; background:var(--card); border-bottom:1px solid var(--line); } #upd[hidden], #rel[hidden] { display:none; }
   #gs { flex:1; display:grid; place-items:center; padding:24px 20px; }
   #gs .in { width:min(520px,100%); } #gs img { width:52px; height:52px; display:block; }
   #gs h1 { font-size:24px; margin:16px 0 6px; text-wrap:balance; } #gs p { margin:0 0 14px; text-wrap:pretty; }
@@ -199,6 +202,7 @@
 </head>
 <body data-view="wait">
 <div id="upd" role="status" hidden><span><b>Version <span id="updV"></span> is installed.</b> Restart the app to use it. The model server keeps running.</span><button id="updGo" class="go">Restart to update</button></div>
+<div id="rel" role="status" hidden><span><b>Version <span id="relV"></span> is available.</b></span><span class="lcbar"><button id="relWhat" class="go">See what's new</button><button id="relLater">Later</button></span></div>
 <main id="gs"><div class="in">
   <img src="/favicon.svg" alt="">
   <h1 id="gsTitle">Set up Llama Server</h1>
@@ -206,7 +210,7 @@
   <div class="card" id="gsSetup">
     <ul><li>Your models stay where they are, and your current settings are kept.</li>
       <li>The server keeps running. Nothing restarts until you load a model.</li>
-      <li>Ubuntu asks for your password once. The prompt mentions <span class="mono">/bin/sh</span>, which runs the changes listed below.</li></ul>
+      <li>Your system asks for your password once. The prompt mentions <span class="mono">/bin/sh</span>, which runs the changes listed below.</li></ul>
     <button id="gsGo" class="go">Set up</button>
     <details><summary>What will change</summary><pre id="gsDetails"></pre></details></div>
   <div class="card" id="gsModel" hidden>
@@ -285,6 +289,9 @@
     <div class="card"><h3>Startup</h3>
       <label class="set"><span><b>Start at login</b><span class="mute" id="loginNote"></span></span><input type="checkbox" role="switch" class="sw" id="swLogin"></label>
       <label class="set"><span><b>Load the last model at startup</b><span class="mute">On: the model loads when the computer starts, and when you open this app while the server is stopped. Off: the server starts without a model and uses no GPU memory until you load one.</span></span><input type="checkbox" role="switch" class="sw" id="swLoad"></label></div>
+    <div class="card" id="upCard"><h3>Updates</h3>
+      <label class="set"><span><b>Check for updates automatically</b><span class="mute">Asks GitHub once a day. Nothing is installed until you choose to.</span></span><input type="checkbox" role="switch" class="sw" id="swUpd"></label>
+      <div class="set"><div><b id="upTitle"></b><span class="mute" id="upNote" role="status"></span></div><button id="upGo">Check now</button></div></div>
     <div class="card"><h3>Default model settings</h3>
       <div class="mute">Used by every model that has no setting of its own. To change one model, use Configure on the Models page.</div>
       <div class="lcform" id="dfForm"></div>
@@ -302,6 +309,11 @@
   <div class="lcform" id="cfForm"></div>
   <div class="mute cmdl">Resulting command</div><div class="mono well" id="cfCmd"></div>
   <div class="lcbar foot"><button id="cfReset">Reset to defaults</button><span class="sp"></span><button id="cfCancel">Cancel</button><button id="cfSaveLoad">Save and load</button><button id="cfSave" class="go">Save</button></div></dialog>
+<dialog id="relDlg" autofocus aria-labelledby="relTitle"><h2 id="relTitle"></h2>
+  <div class="mute" id="relSub"></div>
+  <div class="well" id="relNotes" tabindex="0" aria-label="What's new"></div>
+  <div id="relErr" role="alert"></div>
+  <div class="lcbar foot"><a id="relLink" target="_blank" rel="noopener noreferrer">View on GitHub ↗</a><span class="sp"></span><button id="relCancel">Not now</button><button id="relGo" class="go">Update</button></div></dialog>
 <dialog id="loadDlg" autofocus><h3 style="margin:0 0 6px">Replace the running model?</h3>
   <p><b id="ldOld"></b> is loaded now. Loading <b id="ldNew"></b> restarts the server.</p>
   <p class="mute">Anything using the server loses its connection until the new model has loaded.</p>
@@ -400,6 +412,56 @@ $('updGo').onclick = async () => {
   if (!r.ok) toast(r.message);
   setTimeout(() => { b.disabled = false; b.textContent = 'Restart to update'; }, r.ok ? 5000 : 0);  // still here: cancelled
 };
+// ---------- Updates published on GitHub ----------
+// Notes come from the network: escape everything first, then allow headings, lists, bold and code only.
+function notesHtml(md) {
+  let out = '', list = false;
+  const inline = t => esc(t).replace(/`([^`]+)`/g, '<span class="mono">$1</span>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1');
+  for (const block of md.replace(/\n(?=[ \t]*([-*] |#|\n))/g, '\0').split('\0')) {
+    const t = block.replace(/\s*\n\s*/g, ' ').trim(), li = t.match(/^[-*] (.*)/), h = t.match(/^#+ (.*)/);
+    if (!t) continue;
+    if (!!li !== list) { out += li ? '<ul>' : '</ul>'; list = !!li; }
+    out += li ? '<li>' + inline(li[1]) + '</li>' : h ? '<h5>' + inline(h[1]) + '</h5>' : '<p>' + inline(t) + '</p>';
+  }
+  return out + (list ? '</ul>' : '');
+}
+const relBusy = s => s === 'downloading' || s === 'installing' || s === 'installed';
+function paintRel(r) {
+  $('upCard').hidden = !r.supported;
+  $('upTitle').textContent = r.version ? 'Version ' + r.version + ' is available' : 'Version ' + r.current;
+  $('upNote').textContent = r.state === 'checking' ? 'Checking…' : r.state === 'error' ? r.message : r.version ? 'You have ' + r.current + '.' : r.checked ? 'Up to date. Checked ' + ago(r.checked * 1000) + '.' : 'Not checked yet.';
+  $('upGo').textContent = r.version ? "See what's new" : 'Check now'; $('upGo').dataset.v = r.version || ''; $('upGo').disabled = r.state === 'checking';
+  if (!r.version) return;
+  $('relTitle').textContent = 'Update to ' + r.version; $('relLink').href = r.page;
+  $('relSub').textContent = 'You have ' + r.current + '. ' + (r.can_install ? 'The app restarts when it is done; the model server keeps running.' : r.how); $('relGo').hidden = !r.can_install;
+  const html = r.changes.map(c => `<h4>${esc(c.version)}<span class="mute">${esc(c.date)}</span></h4>` + (notesHtml(c.notes) || '<p class="mute">No notes for this version.</p>')).join('');
+  if ($('relNotes')._h !== html) { $('relNotes')._h = html; $('relNotes').innerHTML = html; }
+  $('relGo').disabled = relBusy(r.state); $('relCancel').textContent = relBusy(r.state) ? 'Hide' : 'Not now';
+  $('relGo').textContent = { downloading: 'Downloading… ' + (r.progress || 0) + '%', installing: 'Waiting for your password…', installed: 'Restarting…' }[r.state] || 'Update';
+  $('relErr').textContent = r.state === 'error' ? r.message : '';
+}
+let relWaiting = false;
+async function relWatch() {
+  if (relWaiting) return; relWaiting = true;
+  let r; try { do { r = await api('/api/update'); paintRel(r); await new Promise(f => setTimeout(f, 500)); } while (relBusy(r.state) && r.state !== 'installed'); } catch (e) {}  // the app is restarting
+  relWaiting = false;
+}
+async function relOpen() { const r = await api('/api/update'); paintRel(r); if (r.version && !$('relDlg').open) $('relDlg').showModal(); if (relBusy(r.state)) relWatch(); }
+$('relWhat').onclick = relOpen;
+$('relCancel').onclick = () => $('relDlg').close();
+$('relLater').onclick = () => { try { localStorage.setItem('xui-later', $('relV').textContent); } catch (e) {} $('rel').hidden = true; };
+$('relGo').onclick = async () => {
+  $('relGo').disabled = true; $('relErr').textContent = '';
+  let r; try { r = await api('/api/update/install', POST); } catch (e) { r = { ok: false, message: 'The app did not respond.' }; }
+  if (r.ok) return relWatch();
+  $('relGo').disabled = false; $('relErr').textContent = r.message;
+};
+$('upGo').onclick = async () => {
+  if ($('upGo').dataset.v) return relOpen();
+  $('upGo').disabled = true; $('upNote').textContent = 'Checking…';
+  try { paintRel(await api('/api/update/check', POST)); } catch (e) { $('upNote').textContent = 'The app did not respond.'; $('upGo').disabled = false; }
+  refresh();
+};
 $('gsSkip').onclick = () => gsShow(null);
 $('gsAnyway').onclick = () => { gsDismissed = true; gsShow(null); };
 $('gsLoad').onclick = async () => {
@@ -416,7 +478,9 @@ async function refresh() {
   $('pill').textContent = { running: 'Running', idle: 'No model loaded', loading: 'Loading…', stopped: 'Stopped', failed: 'Failed' }[s.state] || s.state;
   $('pill').className = 'pill ' + s.state;
   const p = s.props, up = s.service.uptime;
-  $('upd').hidden = !s.update; $('updV').textContent = s.update || '';
+  $('upd').hidden = !s.update; if (s.update && $('relDlg').open) $('relDlg').close(); $('updV').textContent = s.update || '';
+  let later = null; try { later = localStorage.getItem('xui-later'); } catch (e) {}
+  $('rel').hidden = !s.release || s.release === later; $('relV').textContent = s.release || '';
   gsUpdate(s);
   $('dev').style.display = s.dev ? 'block' : 'none';
   loadedPath = p?.model_path;
@@ -519,10 +583,11 @@ $('dfSave').onclick = () => df.save();
 $('dfUndo').onclick = () => df.render('');
 function paintSettings(r) {
   $('swLoad').checked = r.load_on_start; $('swLogin').checked = !!r.start_at_login; $('swLogin').disabled = r.start_at_login == null;
+  $('swUpd').checked = !!r.check_updates;
   $('loginNote').textContent = r.start_at_login == null ? 'Not available in this copy of the app.' : 'Opens in the tray, without a window.';
 }
 let setBusy = false;
-async function loadSettings() { const r = await api('/api/settings'); if (!setBusy) paintSettings(r); }
+async function loadSettings() { const r = await api('/api/settings'); if (!setBusy) paintSettings(r); paintRel(await api('/api/update')); }
 async function saveSetting(key, el) {
   setBusy = true;
   let r; try { r = await post('/api/settings', { [key]: el.checked }); } catch (e) { r = { ok: false, message: 'the app did not respond' }; }
@@ -530,6 +595,7 @@ async function saveSetting(key, el) {
   if (r.ok) paintSettings(r); else { el.checked = !el.checked; toast('Not saved: ' + r.message); }
 }
 $('swLoad').onchange = () => saveSetting('load_on_start', $('swLoad'));
+$('swUpd').onchange = () => saveSetting('check_updates', $('swUpd'));
 $('swLogin').onchange = () => saveSetting('start_at_login', $('swLogin'));
 function paintTheme() { const t = document.documentElement.dataset.theme || ''; document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === t)); }
 $('theme').onclick = e => {

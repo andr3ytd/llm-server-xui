@@ -195,11 +195,33 @@ def s_menu():
     check("status line updates", items["status"].get_label() == "Server: running" and not items["start"].get_sensitive())
     app._apply_status("running", "9.9")
     check("tray offers the update", items["update"].get_visible() and "9.9" in items["update"].get_label())
+    app._apply_status("running", None, "9.9.1")
+    check("tray offers the published release", items["update"].get_visible() and items["update"].get_label() == "Update to 9.9.1…")
     app._apply_status("idle")
     check("update item hidden when current", not items["update"].get_visible())
     check("idle offers to load the model", items["start"].get_sensitive() and items["start"].get_label() == "Load selected model")
     app._apply_status("inactive")
     check("start enabled when stopped", items["start"].get_sensitive() and not items["stop"].get_sensitive())
+
+
+def s_close_without_tray():
+    A.tray_watcher_present = lambda: False
+    stop, app.stop_on_quit, app.server_up = app.stop_on_quit, True, True
+    seen = []
+
+    def answer():
+        for w in Gtk.Window.list_toplevels():
+            if isinstance(w, Gtk.MessageDialog):
+                seen.append(w.get_property("text"))
+                w.response(Gtk.ResponseType.CANCEL)
+                return False
+        return True
+    GLib.timeout_add(200, answer)
+    app._on_delete(app.window, None)     # returns once the question is answered
+    check("closing without a tray asks about the server, and Cancel stays open",
+          seen == ["Keep the model server running?"] and not app.quitting and not app.stopping and not stop_calls, seen)
+    app.stop_on_quit = stop
+    A.tray_watcher_present = lambda: True
 
 
 def s_quit():
@@ -228,6 +250,7 @@ step(300, s_reopen)
 step(300, s_web_crash)
 step(2500, s_web_crash_check)
 step(300, s_menu)
+step(300, s_close_without_tray)
 step(300, s_quit)
 GLib.idle_add(run_steps)
 rc = app.run([sys.argv[0]])

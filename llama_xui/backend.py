@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, startup
 from . import paths as paths_mod
-from . import svc
+from . import svc, updater
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -66,6 +66,13 @@ def app_restart():
         return {"ok": False, "message": "Setup is still running. Try again when it has finished."}
     RESTART_HOOK()
     return {"ok": True, "message": ""}
+
+
+def app_update():
+    """Install the release the last check found, then start the new version."""
+    if _SETUP["state"] == "running":
+        return {"ok": False, "message": "Setup is still running. Try again when it has finished."}
+    return updater.start(os.path.join(P.state_dir, "update"), RESTART_HOOK)
 
 
 def load_config(paths):
@@ -131,14 +138,19 @@ def load_at_open(runner=None):
 LOGIN_HOOK = None      # set by the app: (get, set) for the "Start at login" entry; None in the development copy
 
 
+def check_updates_on():
+    return updater.supported() and CFG.get(updater.KEY) is not False
+
+
 def settings_get():
-    return {"load_on_start": CFG.get(startup.KEY) is True, "start_at_login": LOGIN_HOOK[0]() if LOGIN_HOOK else None}
+    return {"load_on_start": CFG.get(startup.KEY) is True, "start_at_login": LOGIN_HOOK[0]() if LOGIN_HOOK else None,
+            "check_updates": check_updates_on() if updater.supported() else None}
 
 
 def settings_set(body):
     """Change the settings that are present in body; returns the settings as they are now."""
     for k, v in body.items():
-        if k not in ("load_on_start", "start_at_login") or not isinstance(v, bool):
+        if k not in ("load_on_start", "start_at_login", updater.KEY) or not isinstance(v, bool):
             raise ValueError("Unknown setting: %s" % k)
     if "start_at_login" in body:
         if not LOGIN_HOOK:
@@ -146,6 +158,9 @@ def settings_set(body):
         LOGIN_HOOK[1](body["start_at_login"])
     if "load_on_start" in body:
         set_load_on_start(body["load_on_start"])
+    if updater.KEY in body:
+        startup.save_config_key(P, updater.KEY, body[updater.KEY])
+        CFG[updater.KEY] = body[updater.KEY]
     return {"ok": True, **settings_get()}
 
 
@@ -725,6 +740,7 @@ def get_status():
     st["endpoints"] = endpoints(argv, port, st["props"])
     st["dev"] = MODE["dev"]
     st["version"], st["update"] = __version__, update_available()
+    st["release"] = None if st["update"] else updater.available()   # already installed: only the restart is left
     return st
 
 
@@ -1135,6 +1151,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, setup_get())
             if path == "/api/settings":
                 return self._send(200, settings_get())
+            if path == "/api/update":
+                return self._send(200, updater.get())
             if path == "/api/launch":
                 return self._send(200, launch_get())
             if path == "/api/models":
@@ -1159,6 +1177,10 @@ class H(BaseHTTPRequestHandler):
             return self._send(403, {"error": "forbidden"})
         if self.path == "/api/app/restart":
             return self._send(200, app_restart())
+        if self.path == "/api/update/check":
+            return self._send(200, updater.check() if updater.supported() else updater.get())
+        if self.path == "/api/update/install":
+            return self._send(200, app_update())
         if self.path == "/api/setup":
             return self._send(200, setup_start())
         if self.path == "/api/settings":

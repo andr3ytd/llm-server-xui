@@ -1,0 +1,50 @@
+Name:           llama-xui
+Version:        @VERSION@
+Release:        1
+Summary:        Desktop app for managing a systemd llama-server
+License:        MIT
+URL:            https://github.com/andr3ytd/llm-server-xui
+Source0:        %{url}/releases/download/v%{version}/llm-server-xui-%{version}.tar.gz
+BuildArch:      noarch
+BuildRequires:  make
+BuildRequires:  desktop-file-utils
+Requires:       python3 >= 3.11
+Requires:       python3-gobject
+Requires:       gtk3
+Requires:       webkit2gtk4.1
+Requires:       polkit
+Requires:       sudo
+Requires:       systemd
+Requires:       xdg-utils
+Recommends:     libayatana-appindicator-gtk3
+Recommends:     (gnome-shell-extension-appindicator if gnome-shell)
+
+%description
+Own window, application launcher and tray icon around a small local dashboard
+for a systemd-managed llama.cpp server: model choice, per-model launch
+settings, Hugging Face downloads, activity and logs.
+
+Installing this package changes nothing outside /usr. The app offers a
+one-time setup that points the llama-server service at it.
+
+%prep
+%setup -q -n llm-server-xui-%{version}
+
+%build
+
+%install
+make install DESTDIR=%{buildroot} PKGTYPE=rpm
+
+%check
+desktop-file-validate %{buildroot}/usr/share/applications/dev.llamaxui.LlamaServer.desktop
+
+%preun
+if [ "$1" -eq 0 ]; then /usr/lib/llama-xui/removal-check || exit 1; fi
+
+%files
+%license LICENSE
+%doc README.md CHANGELOG.md
+/usr/bin/llama-xui
+/usr/lib/llama-xui
+/usr/share/applications/dev.llamaxui.LlamaServer.desktop
+/usr/share/icons/hicolor/scalable/apps/dev.llamaxui.LlamaServer.svg

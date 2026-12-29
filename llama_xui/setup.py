@@ -167,7 +167,7 @@ def main(args, paths=None):
     check_identifier(service, "service name")
     check_identifier(user, "user name")
     if not a.undo and not (a.root or a.dry_run or os.access(a.entry, os.X_OK)):
-        raise SystemExit("%s is not installed. Install the .deb first, or pass --entry." % a.entry)
+        raise SystemExit("%s is not installed. Install the package first, or pass --entry." % a.entry)
     if not a.undo and a.dry_run:
         legacy = paths_mod.find_legacy_dir(service, a.legacy)
         print("Settings: config %s, state %s" % (paths.config_dir, paths.state_dir))

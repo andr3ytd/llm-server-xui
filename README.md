@@ -16,6 +16,7 @@ Pick a model, load it and watch it work, without editing command lines or system
 - **Tune each model**: context size, GPU layers, KV cache type and extra flags, with shared defaults.
 - **Connect other apps**: copy the OpenAI-compatible base URL into any chat app or coding tool.
 - **Start your way**: load the last model at boot, or start idle with no GPU memory used.
+- **Stay up to date**: the app tells you about new versions, shows what changed and installs them for you.
 - **Small and local**: Python 3, GTK 3 and WebKit2GTK from your distribution, with no pip or npm packages. The dashboard
   listens on `127.0.0.1` only.
 
@@ -27,7 +28,7 @@ See [Install](#install) to get started.
   (page or tray menu) touch the service.
 - Launching it again shows the existing window (single instance). Minimise works normally.
 - Closing the window (X) hides it to the tray; downloads, the local backend and the server keep running.
-- **Quit and stop server** (tray menu, Ctrl+Q, or closing the window when there is no tray) stops `llama-server`
+- **Quit and stop server** (tray menu or Ctrl+Q) stops `llama-server`
   and then exits, showing "Stopping server…" meanwhile. If the server is already stopped it just exits. If the
   stop fails you get the error with "Stay open" or "Quit anyway". With downloads active it asks once first.
   Only an explicit quit stops the server: SIGTERM, logout or a crash do not. Opening the app never starts it.
@@ -36,12 +37,16 @@ See [Install](#install) to get started.
 - Pages, in the sidebar: **Activity** (speed, GPU, requests, events, journal), **Models** (load, Configure, delete),
   **Find models** (Hugging Face search and downloads) and **Settings** (theme, startup, default model settings, and
   read-only details under Advanced). The app reopens on the last page.
-- Updating: installing a newer package does not change the copy that is running. The app notices within seconds and
+- Updates: the installed app asks GitHub once a day whether there is a newer [release](https://github.com/andr3ytd/llm-server-xui/releases)
+  (Settings, Updates; can be turned off). It shows the notes of every version you missed. **Update** downloads the
+  package, checks it against the SHA-256 that GitHub publishes, asks for your password, installs it with apt or
+  dnf and restarts the app. On Arch it only tells you: update with pacman or your AUR helper. The model server keeps running. Nothing is downloaded or installed without your click.
+- Updating by hand: installing a newer package does not change the copy that is running. The app notices within seconds and
   offers **Restart to update** (in the window and the tray menu). That restarts only the app, not `llama-server`.
 - Tray menu: server status, Open, Start / Restart / Stop server (Start reads "Load selected model" while the server is up idle), "Start at login" (off by default; writes
   `~/.config/autostart/dev.llamaxui.LlamaServer.desktop` which runs `llama-xui --hidden`), Quit and stop server.
 - Without the tray library, or on a desktop with no tray host, the app still works; closing the window then quits
-  instead of hiding, so a window is never stranded invisible.
+  instead of hiding, so a window is never stranded invisible. It asks whether to keep the model server running.
 - The backend listens on `127.0.0.1` only (port `gui_port`, default 27184) inside the app process. If the port is
   taken the app says so and exits. Requests are checked for a loopback `Host` header and POSTs need `X-XUI: 1`.
   Model-folder path checks guard delete, open-folder and model selection.
@@ -87,7 +92,9 @@ journal, and GPU stats come from amdgpu sysfs (no rocm-smi).
 make run     # development copy: app id dev.llamaxui.LlamaServer.Dev, port 27185, data in ./.dev
 make test    # unittest suite (stdlib only)
 make shots   # screenshots of every page from the app's engine, service faked (build/shots/)
-make deb     # dist/llama-xui_<version>_all.deb  (dpkg-deb; also runs desktop-file-validate)
+make deb     # dist/llama-xui_<version>_all.deb
+make rpm     # dist/llama-xui-<version>-1.noarch.rpm  (needs rpm-build)
+make arch    # dist/llama-xui-<version>-1-any.pkg.tar.zst and its PKGBUILD  (needs base-devel)
 ```
 
 `make run` can run beside the installed app. It does not write the live service's files (it uses `./.dev`, and only
@@ -99,13 +106,22 @@ is disabled.
 `tests/gui_smoke.py` is a manual window test (needs a display; uses a fake tray): see its docstring.
 
 Layout: `llama_xui/` (`paths.py` directories and migration, `svc.py` systemd control, `entry.py` the service entry
-point, `backend.py` HTTP API, `app.py` GTK window and tray, `setup.py`, `cli.py`), `llama_xui/static/` (page and
+point, `backend.py` HTTP API, `app.py` GTK window and tray, `setup.py`, `updater.py`, `cli.py`), `llama_xui/static/` (page and
 icon), `packaging/`, `tests/`. The shell scripts in the root and `xui.py` (now a thin shim) only serve
 the old folder setup.
 
+### Releasing
+
+1. Set the version in `llama_xui/__init__.py` and add its section to [CHANGELOG.md](CHANGELOG.md).
+2. Push to `main`, then push a matching tag, for example `v1.5.0`.
+
+The release workflow tests, builds and publishes the `.deb`, `.rpm` and Arch packages with that changelog section as
+their notes. Installed copies
+offer it within a day.
+
 ## Install
 
-Requirements: Ubuntu or Debian with Python 3.11+ and WebKit2GTK 4.1, a `llama-server` binary from
+Requirements: Ubuntu 24.04+, Debian 12+, Fedora or Arch Linux (or a distribution based on them), a `llama-server` binary from
 [llama.cpp](https://github.com/ggml-org/llama.cpp), and a systemd **system** service that runs it. Live GPU stats
 need an AMD GPU (amdgpu driver).
 
@@ -130,16 +146,40 @@ WantedBy=multi-user.target
 then `sudo systemctl daemon-reload && sudo systemctl enable llama-server`. Setup (below) replaces `ExecStart` with the
 app's own entry point through a drop-in; the unit file itself is not edited.
 
-Build and install the package:
+Download the package for your system from the [latest release](https://github.com/andr3ytd/llm-server-xui/releases/latest)
+and install it from the folder you saved it in.
+
+Ubuntu, Debian, Mint, Pop!_OS:
 
 ```bash
-sudo apt install make desktop-file-utils
-make deb
-sudo apt install ./dist/llama-xui_*_all.deb
+sudo apt install ./llama-xui_*_all.deb
 ```
 
-This only adds files under `/usr`: no user files are touched and the service is not restarted. Dependencies include
-`gir1.2-ayatanaappindicator3-0.1` for the tray; on GNOME the *AppIndicator* extension must be enabled (Ubuntu does).
+Fedora:
+
+```bash
+sudo dnf install ./llama-xui-*.noarch.rpm
+```
+
+Arch, Manjaro, EndeavourOS (the tray icon needs `libayatana-appindicator`):
+
+```bash
+sudo pacman -U ./llama-xui-*-any.pkg.tar.zst
+```
+
+This only adds files under `/usr`: no user files are touched and the service is not restarted. To build a package
+yourself, see [Development](#development). On another systemd distribution with Python 3.11+, PyGObject, GTK 3 and
+WebKit2GTK 4.1, `sudo make install` puts the same files in place and `sudo make uninstall` removes them.
+
+**Tray icon in GNOME:** it needs the *AppIndicator* extension. Ubuntu has it on already; on Fedora and Arch install
+`gnome-shell-extension-appindicator`, log out and in, and turn it on in the Extensions app.
+
+**SELinux (Fedora):** if the service log says permission was denied for a `llama-server` in your home folder, move it to
+`/usr/local/bin`, or label it as a program:
+
+```bash
+sudo semanage fcontext -a -t bin_t "/full/path/to/llama-server" && sudo restorecon -v "/full/path/to/llama-server"
+```
 
 Start "Llama Server" from the app grid. Until the service uses this app, it opens on a **getting started** screen:
 "Set up" shows the system password prompt (pkexec), writes the drop-in and a sudoers rule that lets your user
@@ -177,7 +217,7 @@ afterwards are not in the old folder. (The old `/etc/sudoers.d/llama-ctl`, if pr
 
 ```bash
 llama-xui setup --undo            # first: the package refuses to be removed while a drop-in uses it
-sudo apt remove llama-xui
+sudo apt remove llama-xui         # Fedora: dnf remove, Arch: pacman -R
 ```
 
 Your settings (`~/.config/llama-xui`), state (`~/.local/state/llama-xui`) and, if you ticked it, the autostart file
@@ -194,11 +234,9 @@ llama-xui service-run              systemd entry point; refuses to run outside t
 
 ## License
 
-[MIT](LICENSE), except the third-party parts below.
+[MIT](LICENSE), including the app icon, which is original artwork by Andrei Cotovanu.
 
-- App icon (`llama_xui/static/favicon.svg`): "AI" by Adrien Coquet from [Noun Project](https://thenounproject.com/),
-  licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); recoloured with a blue-teal gradient.
-- `.claude/skills/polish-ui`: adapted from two MIT-licensed skills, see its
-  [NOTICE](.claude/skills/polish-ui/NOTICE.md).
+`.claude/skills/polish-ui` is adapted from two MIT-licensed skills, see its
+[NOTICE](.claude/skills/polish-ui/NOTICE.md).
 
 This project is not affiliated with llama.cpp or Hugging Face.

@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest import mock
 
 from llama_xui import entry, paths as paths_mod
 from tests.helpers import TmpCase
@@ -42,6 +43,21 @@ class Entry(TmpCase):
         with self.assertRaises(SystemExit) as c:
             entry.main(execv=lambda *a: self.fail("must not exec"), env=env)
         self.assertIn("systemd entry point", str(c.exception))
+
+    def test_a_server_that_cannot_run_is_explained(self):
+        self.touch(self.paths.launch_args, "/home/x/llama\n")
+        env = {"HOME": self.root, "LLAMA_XUI_CONFIG_DIR": self.paths.config_dir, "LLAMA_XUI_STATE_DIR": self.paths.state_dir}
+
+        def run(err):
+            def execv(*_a):
+                raise err
+            with mock.patch.object(entry, "in_service_cgroup", lambda s: True), self.assertRaises(SystemExit) as c:
+                entry.main(execv=execv, env=env)
+            return str(c.exception)
+        self.assertIn("full path", run(FileNotFoundError(2, "No such file or directory")))
+        self.assertIn("cannot run /home/x/llama: Permission denied", run(PermissionError(13, "Permission denied")))
+        self.assertIn("SELinux", entry._hint(PermissionError(13, "x"), selinux=self.root))
+        self.assertEqual(entry._hint(PermissionError(13, "x"), selinux="/nonexistent"), "")
 
     def test_boot_environment_reads_what_the_gui_wrote(self):
         """Service started by systemd (HOME + the drop-in's Environment= only) sees the same files as the GUI."""

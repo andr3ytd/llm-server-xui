@@ -1,15 +1,6 @@
 #!/bin/sh
-# Removing the package while a systemd drop-in still points at /usr/bin/llama-xui would leave the service
-# unable to start. Refuse, and say how to undo. This only reads; it never edits /etc or the service.
 set -e
 case "$1" in
-remove|purge)
-    if grep -qsE '/usr/bin/llama-xui|/usr/lib/llama-xui' /etc/systemd/system/*.service.d/*.conf /etc/systemd/system/*.service 2>/dev/null; then
-        echo "llama-xui: a systemd unit still uses /usr/bin/llama-xui service-run as its entry point." >&2
-        echo "llama-xui: removing the package now would stop llama-server from starting." >&2
-        echo "llama-xui: run first:  llama-xui setup --undo   then remove the package again." >&2
-        exit 1
-    fi
-    ;;
+remove|purge) /usr/lib/llama-xui/removal-check ;;
 esac
 exit 0

@@ -124,7 +124,7 @@ class Startup(TmpCase):
                 backend.settings_set(bad)
         seen = []
         with mock.patch.object(backend, "LOGIN_HOOK", (lambda: bool(seen), seen.append)):
-            self.assertEqual(backend.settings_set({"start_at_login": True}), {"ok": True, "load_on_start": False, "start_at_login": True})
+            self.assertEqual(backend.settings_set({"start_at_login": True}), {"ok": True, "load_on_start": False, "start_at_login": True, "check_updates": None})
         self.assertEqual(seen, [True])
 
     def test_idle_server_is_reported_without_a_model(self):

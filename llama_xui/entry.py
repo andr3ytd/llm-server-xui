@@ -77,4 +77,15 @@ def main(argv=None, execv=os.execvp, env=None):
         raise SystemExit("llama-xui service-run is the systemd entry point and must not be run by hand "
                          "(it would fight the service for the port). Open the app, or use: llama-xui ctl restart")
     cmd = build_command(paths)
-    execv(cmd[0], cmd)
+    try:
+        execv(cmd[0], cmd)
+    except OSError as e:
+        raise SystemExit("llama-xui service-run: cannot run %s: %s%s" % (cmd[0], e.strerror, _hint(e)))
+
+
+def _hint(e, selinux="/sys/fs/selinux/enforce"):
+    if isinstance(e, FileNotFoundError):
+        return ". Set the full path of llama-server as \"binary\" in launch-config.json."
+    if isinstance(e, PermissionError) and os.path.exists(selinux):
+        return ". If the file is executable, SELinux may be blocking it: see \"SELinux\" in the README."
+    return ""

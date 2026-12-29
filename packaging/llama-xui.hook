@@ -1,0 +1,11 @@
+# pacman ignores a failing pre_remove script, but a hook can stop the removal.
+[Trigger]
+Operation = Remove
+Type = Package
+Target = llama-xui
+
+[Action]
+Description = Checking that no service still uses llama-xui...
+When = PreTransaction
+Exec = /usr/lib/llama-xui/removal-check
+AbortOnFail

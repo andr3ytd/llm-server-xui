@@ -25,7 +25,7 @@ try:  # the tray is optional: without it the app still works, closing the window
 except (ValueError, ImportError):
     AppIndicator = None
 
-from . import autostart, backend, paths as paths_mod, setup, svc  # noqa: E402
+from . import autostart, backend, paths as paths_mod, setup, svc, updater  # noqa: E402
 
 APP_ID = "dev.llamaxui.LlamaServer"
 TITLE = "Llama Server"
@@ -128,6 +128,8 @@ class App(Gtk.Application):
             backend.LOGIN_HOOK = (self._login_get, self._login_set)
         backend.RESTART_HOOK = lambda: GLib.idle_add(self.request_restart)
         self.base = "http://127.0.0.1:%d/" % port
+        if updater.supported():
+            threading.Thread(target=updater.watch, args=(backend.check_updates_on,), daemon=True, name="update-check").start()
         self.hold()  # stay alive with the window hidden
         act = Gio.SimpleAction.new("quit", None)
         act.connect("activate", lambda *_: self.request_quit())
@@ -236,7 +238,7 @@ class App(Gtk.Application):
             win.hide()  # keep running: downloads and the backend continue
             log("window hidden to tray")
         else:
-            self.request_quit()
+            self.request_quit(closing=True)
         return True
 
     # ---------- web view policy ----------
@@ -291,7 +293,7 @@ class App(Gtk.Application):
     # ---------- tray ----------
     def _build_tray(self):
         if AppIndicator is None:
-            print("tray disabled: gir1.2-ayatanaappindicator3-0.1 is not installed", file=sys.stderr)
+            print("tray disabled: the AyatanaAppIndicator3 library is not installed", file=sys.stderr)
             return
         icon = self.app_id
         theme_dir = None
@@ -316,7 +318,7 @@ class App(Gtk.Application):
         add("status", self.status_text).set_sensitive(False)
         menu.append(Gtk.SeparatorMenuItem())
         add("open", "Open", lambda _i: self.raise_window())
-        add("update", "Restart to update", lambda _i: self.request_restart())
+        add("update", "Restart to update", lambda _i: self._on_update_item())
         menu.append(Gtk.SeparatorMenuItem())
         add("start", "Start server", lambda _i: self._ctl("start"))
         add("restart", "Restart server", lambda _i: self._ctl("restart"))
@@ -336,6 +338,17 @@ class App(Gtk.Application):
         ind.set_secondary_activate_target(self.items["open"])
         ind.set_status(AppIndicator.IndicatorStatus.ACTIVE)
         self.indicator = ind
+
+    def _on_update_item(self):
+        """Already installed: restart into it. Only published: show the notes, where the user can install it."""
+        if self._release:
+            self.raise_window()
+            self.webview.run_javascript("relOpen()", None, None)
+        else:
+            self.request_restart()
+
+    _release = _notified = None
+    server_up = False
 
     def _login_get(self):
         return autostart.is_enabled(self.app_id, GLib.get_user_config_dir())
@@ -375,22 +388,30 @@ class App(Gtk.Application):
                     state = "loading" if code != 200 else "idle" if backend.is_idle(backend.cmdline(si["pid"])) else "running"
             except Exception:
                 state = "unknown"
-            GLib.idle_add(self._apply_status, state, backend.update_available())
+            GLib.idle_add(self._apply_status, state, backend.update_available(), updater.available())
         threading.Thread(target=work, daemon=True).start()
         return True
 
     _probing = False
 
-    def _apply_status(self, state, update=None):
+    def _apply_status(self, state, update=None, release=None):
         self._probing = False
+        self.server_up = state in ("running", "idle", "loading", "activating")
+        self._release = release = None if update else release
+        if release and release != self._notified:
+            self._notified = release
+            if not (self.window and self.window.is_active()):
+                n = Gio.Notification.new(TITLE)
+                n.set_body("Version %s is available. Open the app to see what changed." % release)
+                self.send_notification("release", n)
         text = {"running": "Server: running", "idle": "Server: running, no model loaded", "loading": "Server: loading…",
                 "inactive": "Server: stopped", "failed": "Server: failed", "activating": "Server: starting…",
                 "deactivating": "Server: stopping…"}.get(state, "Server: " + state)
         self.status_text = text
         if self.items:
             self.items["status"].set_label(text)
-            self.items["update"].set_label("Restart to update to %s" % update if update else "Restart to update")
-            self.items["update"].set_visible(bool(update))
+            self.items["update"].set_label("Update to %s…" % release if release else "Restart to update to %s" % update if update else "Restart to update")
+            self.items["update"].set_visible(bool(update or release))
             up = state in ("running", "idle", "loading", "activating")
             self.items["start"].set_label("Load selected model" if state == "idle" else "Start server")
             self.items["start"].set_sensitive(not up or state == "idle")  # idle: control() turns start into a restart
@@ -435,8 +456,9 @@ class App(Gtk.Application):
         d.destroy()
 
     # ---------- quit ----------
-    def request_quit(self):
-        """Explicit quit (tray, Ctrl+Q, window close without a tray): stop the server first when enabled."""
+    def request_quit(self, closing=False):
+        """Explicit quit (tray, Ctrl+Q): stop the server first when enabled. Closing the window where there is no tray
+        to hide in also quits, but there the user has not said anything about the server: ask."""
         if self.quitting or self.stopping:
             return
         self.stopping = True  # also while a dialog is open: a second Quit must not stack another one
@@ -450,6 +472,13 @@ class App(Gtk.Application):
                 return
         if not self.stop_on_quit:
             return self.quit_now()
+        if closing and self.server_up:
+            r = self._ask_server()
+            if r == Gtk.ResponseType.NO:
+                return self.quit_now()
+            if r != Gtk.ResponseType.YES:
+                self.stopping = False
+                return
         d = Gtk.MessageDialog(transient_for=self.window if self.window and self.window.get_visible() else None,
                               message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.NONE, text="Stopping server…")
         d.format_secondary_text("Quitting Llama Server.")
@@ -460,6 +489,18 @@ class App(Gtk.Application):
             r = svc.stop_for_quit(backend.SERVICE, self.paths)
             GLib.idle_add(self._stop_done, r)
         threading.Thread(target=work, daemon=True).start()
+
+    def _ask_server(self):
+        d = Gtk.MessageDialog(transient_for=self.window, modal=True, message_type=Gtk.MessageType.QUESTION,
+                              text="Keep the model server running?")
+        d.format_secondary_text("This desktop shows no tray icon, so closing the window quits the app.")
+        d.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        d.add_button("Stop server", Gtk.ResponseType.YES)
+        d.add_button("Keep running", Gtk.ResponseType.NO)
+        d.set_default_response(Gtk.ResponseType.NO)
+        r = d.run()
+        d.destroy()
+        return r
 
     def request_restart(self):
         """Replace this process with the newly installed version. The model server is not touched."""

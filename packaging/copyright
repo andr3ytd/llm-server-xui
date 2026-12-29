@@ -5,15 +5,6 @@ Files: *
 Copyright: 2026 Andrei Cotovanu
 License: Expat
 
-Files: llama_xui/static/favicon.svg
-Copyright: Adrien Coquet
-License: CC-BY-3.0
-Comment: "AI" icon from Noun Project, recoloured with a blue-teal gradient.
-
-License: CC-BY-3.0
- Creative Commons Attribution 3.0:
- https://creativecommons.org/licenses/by/3.0/legalcode
-
 License: Expat
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal

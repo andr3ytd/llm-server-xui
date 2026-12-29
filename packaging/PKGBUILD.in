@@ -1,0 +1,23 @@
+# Maintainer: Andrei Cotovanu <cotovanuandrei@gmail.com>
+pkgname=llama-xui
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Desktop app for managing a systemd llama-server'
+arch=('any')
+url='https://github.com/andr3ytd/llm-server-xui'
+license=('MIT')
+depends=('python>=3.11' 'python-gobject' 'gtk3' 'webkit2gtk-4.1' 'polkit' 'sudo' 'systemd' 'xdg-utils')
+makedepends=('make')
+optdepends=('libayatana-appindicator: tray icon'
+            'gnome-shell-extension-appindicator: show the tray icon in GNOME'
+            'llama.cpp: the server this app manages')
+source=("$url/releases/download/v$pkgver/llm-server-xui-$pkgver.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+  cd "llm-server-xui-$pkgver"
+  make install DESTDIR="$pkgdir" PKGTYPE=arch
+  install -Dm644 packaging/llama-xui.hook "$pkgdir/usr/share/libalpm/hooks/llama-xui.hook"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md CHANGELOG.md
+}

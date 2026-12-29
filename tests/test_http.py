@@ -4,7 +4,7 @@ import threading
 import unittest
 from unittest import mock
 
-from llama_xui import backend, svc
+from llama_xui import backend, svc, updater
 from tests.helpers import TmpCase
 
 
@@ -101,6 +101,23 @@ class Http(TmpCase):
         with mock.patch.object(backend, "STATIC", self.root):          # a new page on disk is not served by old code
             self.touch(os.path.join(self.root, "index.html"), "<html>new")
             self.assertEqual(self.req("GET", "/")[1], old)
+
+    def test_update_endpoints(self):
+        self.assertFalse(json.loads(self.req("GET", "/api/update")[1])["supported"])
+        for p in ("/api/update/check", "/api/update/install"):
+            self.assertEqual(self.req("POST", p)[0], 403)
+        with mock.patch.object(updater, "_open", side_effect=AssertionError("a checkout must not check")):
+            self.assertEqual(json.loads(self.req("POST", "/api/update/check", {"X-XUI": "1"})[1])["state"], "idle")
+        self.assertFalse(json.loads(self.req("POST", "/api/update/install", {"X-XUI": "1"})[1])["ok"])
+
+    def test_update_setting(self):
+        with mock.patch.object(updater, "supported", lambda: True):
+            self.assertTrue(backend.settings_get()["check_updates"])   # on by default
+            self.assertFalse(backend.settings_set({"check_updates": False})["check_updates"])
+            with open(self.paths.config_json) as f:
+                self.assertIs(json.load(f)["check_updates"], False)
+        self.assertIsNone(backend.settings_get()["check_updates"])
+        self.assertFalse(backend.check_updates_on())
 
     def test_restart_endpoint(self):
         calls = []

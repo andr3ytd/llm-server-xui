@@ -1,0 +1,37 @@
+# Push a tag like v1.5.0 to test, build and publish every package. The app finds updates through these releases.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag matches the version in the code, and the changelog has notes for it
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(make -s version)"
+          make -s notes | grep -q '[^[:space:]]'
+  build:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          make -s notes > notes.md
+          # The source archive and PKGBUILD come from the Arch build: the PKGBUILD holds that archive's checksum.
+          gh release create "$GITHUB_REF_NAME" built/deb/*.deb built/rpm/*.rpm built/arch/*.pkg.tar.zst \
+            built/arch/*.tar.gz built/arch/PKGBUILD --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md

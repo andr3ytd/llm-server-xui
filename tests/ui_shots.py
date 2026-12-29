@@ -9,6 +9,7 @@ systemctl, pkexec and service control are faked: it cannot start, stop or restar
 import argparse
 import ctypes
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -21,12 +22,13 @@ from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from llama_xui import backend, paths, setup, svc  # noqa: E402
+from llama_xui import backend, paths, setup, svc, updater  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--width", type=int, default=1180)
 ap.add_argument("--height", type=int, default=900)
 ap.add_argument("--out", default=os.path.join(ROOT, "build", "shots"))
+ap.add_argument("--only", default="", metavar="REGEX", help="run only the steps whose name matches; for groups that set up their own page, such as release")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 
@@ -72,6 +74,25 @@ STEPS += [("light-setup", "document.documentElement.dataset.theme='light'; gsUpd
 STEPS += [("light-setup-update", ""), ("light-update", "gsShow(null); go('activity')")]
 STEPS += [("light-idle", "")]
 STEPS += [("light-dialog", "$('ldOld').textContent='Model A'; $('ldNew').textContent='Model B'; $('loadDlg').showModal()")]
+NOTES = """### Added
+
+- Search now remembers your **last query**, and long lines in the notes
+  wrap like this one.
+- `--flash-attn` can be set per model.
+
+### Fixed
+
+- <b>Markup</b> in notes is shown as text."""
+updater.supported = lambda *_a: True
+updater._open = None   # never touch the network from here
+updater._S.update(latest={"version": "9.9.0", "url": "x"}, checked=1, changes=[
+    {"version": "9.9.0", "date": "2027-02-01", "notes": NOTES}, {"version": "9.8.0", "date": "2027-01-15", "notes": "Small fixes."}])
+updater.start = lambda *_a: (updater._S.update(state="error", message="Update cancelled. Nothing was changed."), {"ok": True, "message": ""})[1]
+STEPS += [("light-release", "$('loadDlg').close(); document.documentElement.dataset.theme='light'; go('settings')"), ("light-release-notes", "relOpen()"),
+          ("light-release-cancelled", "$('relGo').click()"),
+          ("dark-release-notes", "document.documentElement.dataset.theme='dark'"),
+          ("dark-release-manual", "")]
+STEPS = [s for s in STEPS if re.search(a.only, s[0])]
 keep = []
 unit_idle, real_status = [False], backend.get_status
 backend.get_status = lambda: {**real_status(), **({"state": "idle"} if unit_idle[0] else {})}
@@ -96,9 +117,14 @@ def step():
         return False
     name, js = STEPS.pop(0)
     unit_idle[0] = "idle" in name
+    if name == "dark-release-manual":   # a copy from pacman: the app announces, the user updates
+        updater._S.update(state="idle", latest={"version": "9.9.0"})
+        updater._how = lambda: updater.HOW["arch"]
+        js = "relOpen()"
+    updater.available = lambda: "9.9.0" if "release" in name else None
     backend.update_available = lambda *_a, **_k: "9.9.0" if "update" in name else None
     view.run_javascript(js + ";0", None, None)
-    GLib.timeout_add(3000 if "update" in name or "idle" in name else 1500, shoot, name)  # the page polls every 2 s
+    GLib.timeout_add(3000 if "update" in name or name == "light-release" or "idle" in name else 1500, shoot, name)  # the page polls every 2 s
     return False
 
 
