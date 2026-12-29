@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Llama Server
+GenericName=LLM server dashboard
+Comment=Manage the llama-server service: models, settings, downloads, logs
+Exec=llama-xui
+Icon=dev.llamaxui.LlamaServer
+Terminal=false
+Categories=Utility;
+Keywords=llama;llm;ai;server;gguf;
+StartupWMClass=dev.llamaxui.LlamaServer
+StartupNotify=true

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Launcher installed as /usr/bin/llama-xui. LLAMA_XUI_LIB points at a source checkout for development.
+# -P: do not import modules from the current directory (the app grid starts us in $HOME).
+LIB="${LLAMA_XUI_LIB:-/usr/lib/llama-xui}"
+PYTHONPATH="$LIB" exec /usr/bin/python3 -P -m llama_xui "$@"

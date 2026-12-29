@@ -1,0 +1,8 @@
+{
+  "service": "llama-server",
+  "api_host": "127.0.0.1",
+  "api_port": 8080,
+  "gui_port": 27184,
+  "model_dirs": ["~/llama-models", "~/.cache/huggingface/hub"],
+  "download_dir": "~/llama-models"
+}

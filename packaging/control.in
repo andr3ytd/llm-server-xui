@@ -1,0 +1,15 @@
+Package: llama-xui
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-ayatanaappindicator3-0.1, pkexec, sudo, systemd, xdg-utils
+Recommends: gnome-shell-extension-appindicator
+Maintainer: Andrei Cotovanu <cotovanuandrei@gmail.com>
+Description: Desktop app for managing a systemd llama-server
+ Own window, application-grid launcher and tray icon around a small local
+ dashboard for a systemd-managed llama.cpp server: model choice, per-model
+ launch settings, Hugging Face downloads, activity and logs.
+ .
+ Installing this package changes nothing outside /usr. The app offers a
+ one-time setup that points the llama-server service at it.

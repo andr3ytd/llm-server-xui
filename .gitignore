@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.deb
+# personal / generated files of the legacy in-folder setup
+/config.json
+/launch-config.json
+/launch.args
+/model.sel
+/start-idle
+/speed-history.json
+*.tmp
+.dev/

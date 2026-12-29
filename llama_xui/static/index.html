@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<script>try { const t = localStorage.getItem('xui-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<title>llama-server XUI</title>
+<style>
+  /* shadcn/ui preset bbX1b3C: Maia style, Neutral base, Cyan theme, Geist, radius 0.625rem (tokens from ui.shadcn.com/init) */
+  :root { --bg:lch(97.94 0.5 282); --seg:lch(92.5 0.5 282); --card:oklch(1 0 0); --popover:oklch(1 0 0); --ink:oklch(0.145 0 0); --mute:oklch(0.556 0 0);
+          --line:oklch(0.922 0 0); --input:oklch(0.922 0 0); --ring:oklch(0.708 0 0); --track:oklch(0.97 0 0);
+          --primary:oklch(0.52 0.105 223.128); --primary-fg:oklch(0.984 0.019 200.873); --acc:oklch(0.52 0.105 223.128);
+          --destructive:oklch(0.577 0.245 27.325); --ok:oklch(0.627 0.17 149); --warn:oklch(0.7 0.16 70); --bad:var(--destructive); --radius:.625rem;
+          --hair:lch(95.24 0 282); --hair-2:lch(84.99 0 282);
+          --edge-btn:rgba(0,0,0,.11); --edge:rgba(0,0,0,.16);
+          --shadow-modal:0 9px 48px rgba(0,0,0,.08),0 6px 24px rgba(0,0,0,.1),0 1px 1px rgba(0,0,0,.04);
+          --shadow-menu:0 0 0 1px lch(86.5 0 282),0 6px 18px rgba(0,0,0,.02),0 3px 9px rgba(0,0,0,.04),0 1px 1px rgba(0,0,0,.04);
+          --shadow-xs:0 1px 1px rgba(0,0,0,.04);
+          --shadow-low:0 3px 6px -2px rgba(0,0,0,.02),0 1px 1px rgba(0,0,0,.04);
+          --shadow-mid:0 6px 18px rgba(0,0,0,.02),0 3px 9px rgba(0,0,0,.04),0 1px 1px rgba(0,0,0,.04); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg:oklch(0.145 0 0); --card:oklch(0.205 0 0); --popover:oklch(0.205 0 0); --ink:oklch(0.985 0 0); --mute:oklch(0.708 0 0);
+          --line:oklch(1 0 0 / 10%); --input:oklch(1 0 0 / 15%); --ring:oklch(0.556 0 0); --track:oklch(0.269 0 0);
+          --primary:oklch(0.45 0.085 224.283); --acc:oklch(0.715 0.143 215.221);
+          --destructive:oklch(0.704 0.191 22.216); --ok:oklch(0.72 0.17 152); --warn:oklch(0.78 0.15 75);
+          --seg:oklch(0.269 0 0); --hair:oklch(1 0 0 / 8%); --hair-2:oklch(1 0 0 / 14%);
+          --edge-btn:rgba(255,255,255,.13); --edge:rgba(255,255,255,.18);
+          --shadow-modal:0 9px 48px rgba(0,0,0,.45),0 6px 24px rgba(0,0,0,.4),0 1px 1px rgba(0,0,0,.3);
+          --shadow-menu:0 0 0 1px rgba(255,255,255,.14),0 6px 18px rgba(0,0,0,.3),0 3px 9px rgba(0,0,0,.3),0 1px 1px rgba(0,0,0,.3);
+          --shadow-xs:0 1px 1px rgba(0,0,0,.2);
+          --shadow-low:0 3px 6px -2px rgba(0,0,0,.18),0 1px 1px rgba(0,0,0,.25);
+          --shadow-mid:0 6px 18px rgba(0,0,0,.2),0 3px 9px rgba(0,0,0,.25),0 1px 1px rgba(0,0,0,.3); } }
+  :root[data-theme=dark] { --bg:oklch(0.145 0 0); --card:oklch(0.205 0 0); --popover:oklch(0.205 0 0); --ink:oklch(0.985 0 0); --mute:oklch(0.708 0 0);
+          --line:oklch(1 0 0 / 10%); --input:oklch(1 0 0 / 15%); --ring:oklch(0.556 0 0); --track:oklch(0.269 0 0);
+          --primary:oklch(0.45 0.085 224.283); --acc:oklch(0.715 0.143 215.221);
+          --destructive:oklch(0.704 0.191 22.216); --ok:oklch(0.72 0.17 152); --warn:oklch(0.78 0.15 75);
+          --seg:oklch(0.269 0 0); --hair:oklch(1 0 0 / 8%); --hair-2:oklch(1 0 0 / 14%);
+          --edge-btn:rgba(255,255,255,.13); --edge:rgba(255,255,255,.18);
+          --shadow-modal:0 9px 48px rgba(0,0,0,.45),0 6px 24px rgba(0,0,0,.4),0 1px 1px rgba(0,0,0,.3);
+          --shadow-menu:0 0 0 1px rgba(255,255,255,.14),0 6px 18px rgba(0,0,0,.3),0 3px 9px rgba(0,0,0,.3),0 1px 1px rgba(0,0,0,.3);
+          --shadow-xs:0 1px 1px rgba(0,0,0,.2);
+          --shadow-low:0 3px 6px -2px rgba(0,0,0,.18),0 1px 1px rgba(0,0,0,.25);
+          --shadow-mid:0 6px 18px rgba(0,0,0,.2),0 3px 9px rgba(0,0,0,.25),0 1px 1px rgba(0,0,0,.3); }
+  :root { color-scheme:light dark; } :root[data-theme=light] { color-scheme:light; } :root[data-theme=dark] { color-scheme:dark; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 "Geist","Geist Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+  dialog:focus-visible { outline:none; } a:focus-visible { outline:3px solid color-mix(in oklch,var(--ring) 50%,transparent); outline-offset:2px; border-radius:6px; }
+  a { color:var(--acc); text-underline-offset:4px; } a:hover { text-decoration:underline; }
+  /* shell: sidebar + page. The header stays in reach while the page scrolls */
+  .shell { flex:1; display:grid; grid-template-columns:216px minmax(0,1fr); }
+  .side { position:sticky; top:0; align-self:start; height:100vh; display:flex; flex-direction:column; padding:24px 12px 16px; border-right:1px solid var(--line); background:var(--side); }
+  :root { --side:color-mix(in oklch,var(--card) 55%,var(--bg)); }
+  .brand { display:flex; align-items:center; gap:10px; height:36px; padding:0 10px; margin-bottom:18px; font-size:15px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; } .brand img { width:24px; height:24px; flex:none; }
+  #nav { flex:1; display:flex; flex-direction:column; gap:4px; }
+  #nav button { justify-content:flex-start; gap:10px; padding:0 12px; border-color:transparent; background:none; box-shadow:none; color:color-mix(in oklch,var(--ink) 68%,transparent); position:relative; }
+  #nav button:hover:not(:disabled) { background:color-mix(in oklch,var(--seg) 60%,transparent); color:var(--ink); } #nav button:active:not(:disabled) { transform:none; }
+  #nav button.on, #nav button.on:hover:not(:disabled) { background:var(--seg); color:var(--ink); }
+  #nav svg { width:17px; height:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #nav [data-t=settings] { margin-top:auto; }
+  #nav .n { margin-left:auto; min-width:20px; padding:0 6px; border-radius:9999px; background:var(--primary); color:var(--primary-fg); font-size:12px; line-height:20px; text-align:center; font-variant-numeric:tabular-nums; } #nav .n:empty { display:none; }
+  .wrap { width:100%; max-width:1148px; margin:0 auto; padding:0 24px 40px; min-width:0; }
+  header { position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:8px; margin:0 -24px 6px; padding:24px 24px 12px; background:var(--bg); }
+  header > * { flex:none; } header #modelSel { flex:0 1 300px; min-width:120px; } header .sp { flex:1 1 0; }
+  @media (max-width:900px) {
+    .shell { grid-template-columns:61px minmax(0,1fr); } .brand { padding:0 6px; } .brand span, #nav .t { display:none; }
+    #nav button { width:36px; padding:0; justify-content:center; } #nav .n { position:absolute; top:-5px; right:-7px; margin:0; min-width:18px; line-height:18px; padding:0 5px; font-size:11px; }
+  }
+  @media (max-width:680px) { header { flex-wrap:wrap; } header #modelSel { order:9; flex:1 1 100%; max-width:none; } }
+  h1 { font-size:18px; margin:0; font-weight:600; letter-spacing:-.01em; }
+  .pill { margin:0 4px; padding:0 10px; height:22px; display:inline-flex; align-items:center; border-radius:9999px; font-size:12px; font-weight:500; color:#fff; background:var(--mute); }
+  .pill.running { background:var(--ok); } .pill.idle { background:none; box-shadow:inset 0 0 0 1px var(--edge); color:var(--mute); } .pill.loading { background:var(--warn); } .pill.failed { background:var(--bad); }
+  .sp { flex:1; }
+  /* controls: 36px high, pill-shaped, soft ring on focus */
+  button { font:inherit; font-weight:500; height:36px; padding:0 14px; border-radius:9999px; border:1px solid var(--edge-btn); cursor:pointer;
+           background:color-mix(in oklch,var(--input) 30%,transparent); color:var(--ink); display:inline-flex; align-items:center; justify-content:center; gap:6px;
+           white-space:nowrap; box-shadow:var(--shadow-low); transition:background .15s,border-color .15s,box-shadow .15s,color .15s; }
+  button:hover:not(:disabled) { background:color-mix(in oklch,var(--input) 50%,transparent); }
+  button:active:not(:disabled) { transform:translateY(1px); } button:disabled { opacity:.5; cursor:default; box-shadow:none; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid color-mix(in oklch,var(--ring) 50%,transparent); outline-offset:0; border-color:var(--ring); }
+  button.go { background:var(--primary); border-color:color-mix(in oklch,var(--primary) 82%,black); color:var(--primary-fg); }
+  button.go:hover:not(:disabled) { background:color-mix(in oklch,var(--primary) 80%,transparent); }
+  button.stop { background:color-mix(in oklch,var(--destructive) 10%,transparent); border-color:color-mix(in oklch,var(--destructive) 30%,transparent); color:var(--destructive); }
+  button.stop:hover:not(:disabled) { background:color-mix(in oklch,var(--destructive) 20%,transparent); }
+  select, input:not([type=checkbox]) { font:inherit; height:36px; padding:0 14px; border-radius:9999px; border:1px solid var(--edge);
+           background-color:color-mix(in oklch,var(--input) 30%,transparent); color:var(--ink); max-width:300px; box-shadow:var(--shadow-xs); transition:border-color .15s; }
+  /* drawn by us: WebKitGTK's native select paints its own border and ignores ours */
+  select { appearance:none; -webkit-appearance:none; padding-right:36px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; cursor:pointer;
+           background-image:var(--chev); background-repeat:no-repeat; background-position:right 13px center; background-size:12px; }
+  :root { --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23737373' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"); }
+  select:hover, input:not([type=checkbox]):hover { border-color:color-mix(in oklch,var(--ink) 32%,transparent); }
+  select option { background:var(--popover); color:var(--ink); }
+  input::placeholder { color:var(--mute); } input[type=checkbox] { accent-color:var(--primary); }
+  /* segmented choice: track 36 high, 3 padding, so a full pill inside stays concentric */
+  .seg { display:inline-flex; background:var(--seg); border-radius:9999px; padding:3px; height:36px; }
+  .seg button { height:30px; padding:0 16px; border:0; background:none; box-shadow:none; color:color-mix(in oklch,var(--ink) 60%,transparent); transition:color .15s,background-color .15s; }
+  .seg button:hover:not(:disabled) { background:none; color:var(--ink); } .seg button:active:not(:disabled) { transform:none; }
+  .seg button[aria-pressed=true], .seg button[aria-pressed=true]:hover:not(:disabled) { background:var(--tab-on); color:var(--ink); box-shadow:var(--tab-shadow); }
+  :root { --tab-on:var(--card); --tab-shadow:var(--shadow-low); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --tab-on:color-mix(in oklch,var(--input) 100%,transparent); --tab-shadow:none; } }
+  :root[data-theme=dark] { --tab-on:color-mix(in oklch,var(--input) 100%,transparent); --tab-shadow:none; }
+  /* settings: label and note on the left, control on the right */
+  .set { display:flex; align-items:center; justify-content:space-between; gap:8px 24px; padding:14px 0; border-top:1px solid var(--line); } .set:first-of-type { border-top:0; padding-top:4px; } .set:last-child { padding-bottom:0; }
+  .set b { display:block; font-weight:500; } .set .mute { font-size:13px; text-wrap:pretty; }
+  label.set { cursor:pointer; } label.set:has(:disabled) { cursor:default; }
+  .sw { appearance:none; -webkit-appearance:none; flex:none; width:40px; height:24px; margin:0; border-radius:9999px; background:color-mix(in oklch,var(--ink) 24%,transparent); position:relative; cursor:pointer; transition:background-color .15s; }
+  .sw::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s; }
+  .sw:checked { background:var(--primary); } .sw:checked::after { transform:translateX(16px); } .sw:disabled { opacity:.5; cursor:default; }
+  /* folding panels */
+  details.fold > summary { display:flex; align-items:center; gap:8px; min-height:36px; cursor:pointer; list-style:none; } details.fold > summary::-webkit-details-marker { display:none; }
+  details.fold > summary::before { content:""; width:12px; height:12px; flex:none; background:var(--chev) center/12px no-repeat; transform:rotate(-90deg); transition:transform .15s; } details.fold[open] > summary::before { transform:none; }
+  details.fold > summary h3 { margin:0; } details.fold > summary:focus-visible { outline:3px solid color-mix(in oklch,var(--ring) 50%,transparent); border-radius:10px; }
+  details.fold.card { padding-top:12px; padding-bottom:12px; } details.fold.card[open] { padding-bottom:20px; } .card > details.fold + details.fold { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+  details.fold > summary .path { margin-left:auto; color:var(--mute); overflow-wrap:anywhere; text-align:right; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; }
+  .grid.four { grid-template-columns:repeat(4,minmax(0,1fr)); } @media (max-width:900px) { .grid.four { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  /* card: Maia = rounded-2xl, ring-1 foreground/10, 24px padding */
+  .card { background:var(--card); border-radius:16px; padding:20px 24px; border:.6px solid var(--hair); box-shadow:var(--shadow-low); }
+  section > .card, .grp > .card { margin-bottom:16px; } .grid + .card, .grid + .grid, .grid.gap { margin-top:16px; }
+  .card h3 { margin:0 0 8px; font-size:12px; font-weight:500; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); }
+  .big { font-size:24px; font-weight:600; letter-spacing:-.01em; font-variant-numeric:tabular-nums; } .big.name { font-size:16px; line-height:36px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .big small { font-size:13px; color:var(--mute); font-weight:400; }
+  .mute { color:var(--mute); } .mono { font-family:"Geist Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12.5px; overflow-wrap:anywhere; }
+  .bar { height:8px; background:var(--track); border-radius:9999px; overflow:hidden; margin:8px 0 4px; }
+  .bar > i { display:block; height:100%; background:var(--primary); border-radius:9999px; transition:width .4s; }
+  .bar.warn > i { background:var(--warn); } .bar.bad > i { background:var(--bad); }
+  progress { appearance:none; -webkit-appearance:none; height:8px; border:0; border-radius:9999px; overflow:hidden; background:var(--track); }
+  progress::-webkit-progress-bar { background:var(--track); } progress::-webkit-progress-value { background:var(--primary); border-radius:9999px; } progress::-moz-progress-bar { background:var(--primary); }
+  table { width:100%; border-collapse:collapse; } td,th { text-align:left; padding:10px 24px 10px 0; border-bottom:1px solid var(--line); vertical-align:baseline; } table.mt td { vertical-align:top; }
+  td:last-child, th:last-child { padding-right:0; }  /* the card already has the inset */
+  tbody tr:last-child td { border-bottom:0; padding-bottom:0; } thead th { padding-top:0; }
+  th { font-size:13px; color:var(--mute); font-weight:500; }
+  td.r, th.r { text-align:right; font-variant-numeric:tabular-nums; }
+  /* badges */
+  .tag { display:inline-block; font-size:12px; font-weight:500; line-height:20px; height:20px; padding:0 8px; border-radius:9999px; background:var(--track); color:var(--mute); margin-left:6px; vertical-align:middle; white-space:nowrap; }
+  .tag.ok { background:var(--ok); color:#fff; } .tag.warn { background:var(--warn); color:#fff; } .tag.bad { background:var(--bad); color:#fff; }
+  .tag.p { background:none; box-shadow:inset 0 0 0 1px var(--acc); color:var(--acc); }
+  .mtags { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; } .mtags .tag, .mtags .glyph { margin:0; } .mtags .glyph { display:inline-flex; }
+  .glyph { display:inline-block; width:14px; height:14px; vertical-align:-2px; margin-right:5px; color:var(--mute); cursor:help; }
+  .glyph svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  /* dialogs */
+  dialog { background:var(--popover); color:var(--ink); border-radius:20px; padding:24px; width:min(820px,94vw); max-height:84vh; overflow:auto; overscroll-behavior:contain;
+           border:.6px solid var(--hair-2); box-shadow:var(--shadow-modal); }
+  dialog td.r { white-space:nowrap; } dialog td { font-size:13px; }
+  dialog::backdrop { background:rgba(0,0,0,.22); }
+  pre { overflow:auto; line-height:1.55; font-size:12px; margin:0; max-height:480px; font-family:"Geist Mono",ui-monospace,Menlo,Consolas,monospace; }
+  .flag { white-space:nowrap; } .grp:first-child h2 { margin-top:8px; }
+  .jbar { margin:8px 0 12px; } #logs { user-select:text; -webkit-user-select:text; }
+  section.hide { display:none; } section .grid + .card { margin-top:16px; } #hfQ { flex:1; min-width:220px; max-width:none; } .gap { margin-top:12px; } .gap:empty { display:none; } table + .mute { margin-top:12px; } td.cp { width:28px; text-align:right; vertical-align:middle; } td.cp .ib { margin-right:-4px; }
+  .grp h2 { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; font-size:14px; font-weight:600; margin:24px 0 10px; } .grp h2 .tag { margin:0; background:var(--seg); }
+  .toast { position:fixed; bottom:18px; right:18px; background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:16px; max-width:420px; display:none; box-shadow:var(--shadow-mid); }
+  .row.head { align-items:center; flex-wrap:wrap; margin-bottom:12px; } .row.head h3 { margin:0; } .chk { display:flex; gap:6px; align-items:center; cursor:pointer; margin-right:4px; }
+  .well { background:var(--well); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  :root { --well:color-mix(in oklch,var(--track) 55%,transparent); }
+  #events { max-height:340px; overflow:auto; }
+  .loc { display:flex; align-items:center; gap:6px; }
+  td .loc .mono { flex:1; }
+  td .loc { justify-content:flex-end; }
+  table.mt { table-layout:fixed; } table.mt td { overflow:visible; overflow-wrap:anywhere; } table.mt td .loc { min-width:0; }
+  table.mt td.act { overflow:visible; padding-right:0; } td.act .ib svg { transform:translateX(1px); } td.act .ib.busy svg { transform:none; }
+  .mname { font-size:15px; font-weight:600; }
+  tr:has(+ tr.sub) td { border-bottom:0; } tr.sub td { padding-top:0; } .subname { padding-left:0; font-size:13px; color:var(--mute); } tr.sub .tag { color:var(--mute); }
+  /* icon buttons */
+  .ib { box-shadow:none; height:auto; padding:4px; line-height:0; flex:none; border-color:transparent; background:none; color:var(--mute); position:relative; border-radius:9999px; }
+  .ib:hover:not(:disabled) { color:var(--acc); background:var(--track); box-shadow:none; }
+  .ib svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .ib::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); background:var(--ink); color:var(--bg);
+    font:500 12px/1.3 "Geist","Geist Variable",system-ui,sans-serif; padding:6px 12px; border-radius:14px; box-shadow:var(--shadow-mid); white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .12s; z-index:5; }
+  .ib:hover::after, .ib:focus-visible::after { opacity:1; }
+  .ib.lb { box-shadow:var(--shadow-low); padding:8px; border-color:var(--edge-btn); background:color-mix(in oklch,var(--input) 30%,transparent); color:var(--ink); }
+  .ib.lb svg { width:18px; height:18px; } .ib.lb:hover:not(:disabled) { box-shadow:var(--shadow-low); color:var(--acc); background:color-mix(in oklch,var(--input) 50%,transparent); }
+  .ib.lb::after { left:0; transform:none; } .ib.lb:disabled { opacity:1; }
+  .ib.run.lb { border-color:var(--ok); color:var(--ok); background:color-mix(in oklch,var(--ok) 10%,transparent); } .ib.busy.lb { border-color:var(--warn); color:var(--warn); }
+  .ib.run { color:var(--ok); cursor:default; } .ib.run:hover { color:var(--ok); }
+  button.cfg { height:32px; padding:0 12px 0 10px; font-size:13px; } button.cfg svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } col.cfg { width:122px; } table.mt td.cfg { text-align:right; }
+  @media (max-width:1080px) { button.cfg { width:32px; padding:0; } button.cfg .t { display:none; } col.cfg { width:44px; } }
+  col.nm { width:46%; } @media (max-width:900px) { col.nm { width:auto; } col.lc { width:112px; } td .loc .cut { display:none; } td .loc { justify-content:flex-start; } }  /* icons only: the path stays in Copy path */
+  .ib.busy svg { animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
+  #cfgDlg { width:min(760px,94vw); } #cfgDlg h2 { margin:0 0 4px; font-size:16px; font-weight:600; overflow-wrap:anywhere; } .cmdl { margin:16px 0 6px; } .foot { margin-top:20px; } .foot .sp { flex:1; }
+  #loadDlg { width:min(460px,92vw); } #loadDlg p { margin:8px 0; } #loadDlg .lcbar { justify-content:flex-end; margin-top:14px; }
+  .mono.cut { direction:rtl; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .lcform { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:14px 16px; margin:16px 0; }
+  .lcform label { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--mute); }
+  .lcform input, .lcform select { font-size:13px; width:100%; max-width:none; }
+  .lcform label.full { grid-column:1/-1; }
+  .lcbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  svg.spark { width:100%; height:44px; display:block; } .row { display:flex; justify-content:space-between; gap:10px; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+  /* getting started: shown instead of the dashboard until the one-time setup is done */
+  body[data-view=wait] .shell, body[data-view=wait] #gs, body[data-view=gs] .shell, body[data-view=app] #gs { display:none; }
+  body { display:flex; flex-direction:column; min-height:100vh; }
+  #upd { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px 14px; padding:10px 20px; background:var(--card); border-bottom:1px solid var(--line); } #upd[hidden] { display:none; }
+  #gs { flex:1; display:grid; place-items:center; padding:24px 20px; }
+  #gs .in { width:min(520px,100%); } #gs img { width:52px; height:52px; display:block; }
+  #gs h1 { font-size:24px; margin:16px 0 6px; text-wrap:balance; } #gs p { margin:0 0 14px; text-wrap:pretty; }
+  #gs .card { margin-top:20px; } #gs ul { margin:0 0 16px; padding-left:18px; } #gs li { margin:4px 0; }
+  #gs select { width:100%; max-width:none; margin-bottom:16px; } #gs details { margin-top:16px; } #gs summary { cursor:pointer; color:var(--mute); }
+  #gs details pre { margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; } #gs #gsErr { color:var(--bad); margin:14px 0 0; } #gsErr:empty { display:none; }
+  #gs [hidden] { display:none; }
+</style>
+</head>
+<body data-view="wait">
+<div id="upd" role="status" hidden><span><b>Version <span id="updV"></span> is installed.</b> Restart the app to use it. The model server keeps running.</span><button id="updGo" class="go">Restart to update</button></div>
+<main id="gs"><div class="in">
+  <img src="/favicon.svg" alt="">
+  <h1 id="gsTitle">Set up Llama Server</h1>
+  <p class="mute" id="gsLead"></p>
+  <div class="card" id="gsSetup">
+    <ul><li>Your models stay where they are, and your current settings are kept.</li>
+      <li>The server keeps running. Nothing restarts until you load a model.</li>
+      <li>Ubuntu asks for your password once. The prompt mentions <span class="mono">/bin/sh</span>, which runs the changes listed below.</li></ul>
+    <button id="gsGo" class="go">Set up</button>
+    <details><summary>What will change</summary><pre id="gsDetails"></pre></details></div>
+  <div class="card" id="gsModel" hidden>
+    <label for="gsSel" class="mute" style="display:block;margin-bottom:6px">Model</label><select id="gsSel"></select>
+    <div class="lcbar"><button id="gsLoad" class="go">Load model</button><button id="gsSkip">Not now</button></div></div>
+  <div class="card" id="gsNone" hidden><button id="gsAnyway">Open dashboard</button></div>
+  <p id="gsErr" role="alert"></p>
+</div></main>
+<div class="shell">
+<aside class="side">
+  <div class="brand"><img src="/favicon.svg" alt=""><span>Llama Server</span></div>
+  <nav id="nav" aria-label="Pages">
+    <button data-t="activity" title="Activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="t">Activity</span></button>
+    <button data-t="models" title="Models"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span class="t">Models</span></button>
+    <button data-t="find" title="Find models"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="t">Find models</span><span class="n" id="dlCount"></span></button>
+    <button data-t="settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg><span class="t">Settings</span></button>
+  </nav>
+</aside>
+<div class="wrap">
+  <header>
+    <h1 id="pageTitle">Activity</h1>
+    <span id="pill" class="pill" role="status">…</span>
+    <span class="sp"></span>
+    <select id="modelSel" title="Model to load on Start / Restart" aria-label="Model to load"></select>
+    <button id="bStart" class="go">Start</button>
+    <button id="bRestart">Restart</button>
+    <button id="bStop" class="stop">Stop</button>
+  </header>
+  <div class="card" id="dev" style="display:none;margin-bottom:16px"><b>Development copy.</b> The server buttons here control the <b>real</b> llama-server service, not a test instance. Model and launch settings are this copy's own; the service reads the installed app's.</div>
+  <section id="t-activity">
+    <div class="card"><h3>OpenAI-compatible API <span class="mute" style="text-transform:none;letter-spacing:0">· paste into your chat app as the base URL</span></h3>
+      <table><tbody id="eps"></tbody></table><div class="mute" id="epNote"></div></div>
+    <div class="grid four">
+      <div class="card"><h3>Model</h3><div id="mName" class="big name">–</div><div id="mMeta" class="mute"></div></div>
+      <div class="card"><h3>Generation speed</h3><div class="big"><span id="gTps">–</span> <small>tok/s</small></div><div class="mute" id="gSub"></div></div>
+      <div class="card"><h3>Prompt processing</h3><div class="big"><span id="pTps">–</span> <small>tok/s</small></div><div class="mute" id="pSub"></div></div>
+      <div class="card"><h3>Slot</h3><div class="big" id="slot">–</div><div class="mute" id="slotSub"></div></div>
+    </div>
+    <div class="grid gap">
+      <div class="card"><h3>Context (last request)</h3><div class="big"><span id="ctxUsed">–</span> <small>/ <span id="ctxMax">–</span> tokens</small></div>
+        <div class="bar" id="ctxBar"><i style="width:0"></i></div><div class="mute" id="ctxSub"></div></div>
+      <div class="card"><h3>GPU VRAM</h3><div class="big"><span id="vUsed">–</span> <small>/ <span id="vTot">–</span></small></div>
+        <div class="bar" id="vBar"><i style="width:0"></i></div><div class="mute" id="vSub"></div></div>
+      <div class="card"><h3>GPU load</h3><div class="big"><span id="gpuBusy">–</span><small>%</small></div>
+        <div class="bar" id="gBar"><i style="width:0"></i></div><div class="mute" id="gSub2"></div></div>
+    </div>
+    <div class="card gap"><h3>Generation speed, recent requests</h3><svg class="spark" id="spark" viewBox="0 0 400 44" preserveAspectRatio="none"></svg>
+      <table class="gap"><thead><tr><th>When</th><th class="r">Prompt tok</th><th class="r">Prompt tok/s</th><th class="r">Gen tok</th><th class="r">Gen tok/s</th><th class="r">Context</th></tr></thead><tbody id="reqs"></tbody></table>
+      <div class="mute gap">Speeds come from llama-server's own request log (journal), so they appear after the first completed request.</div></div>
+    <div class="card"><div class="row head"><h3>Events <span class="tag" id="evCount"></span></h3>
+      <span class="lcbar" id="evFilters"><button data-f="all" class="go">All</button><button data-f="problems">Problems</button><button data-f="service">Service</button><button data-f="chats">Chats</button></span></div>
+      <div id="events"></div><div class="mute gap">Crashes, restarts, model loads and finished chats from the last 7 days. Repeated crashes are merged into one row.</div></div>
+    <details class="card fold" id="jr"><summary><h3>Journal</h3><span class="mute">the service's raw log, last 300 lines</span></summary>
+      <div class="lcbar jbar"><label class="mute chk"><input type="checkbox" id="logLive" checked> Live</label><span class="mute" id="logNote"></span><span class="sp"></span><button id="bLogCopy">Copy</button><button id="bLogs">Refresh</button></div>
+      <pre id="logs" class="well"></pre></details>
+  </section>
+
+  <section id="t-models" class="hide"><div id="modelGroups"></div></section>
+
+  <section id="t-find" class="hide">
+    <div class="card" id="hf">
+      <h3>Hugging Face</h3>
+      <div class="lcbar"><input id="hfQ" aria-label="Search models" placeholder="Search GGUF models (e.g. gemma, qwen coder, unsloth)…">
+        <select id="hfSort" aria-label="Sort by"><option value="downloads">Most downloads</option><option value="trendingScore">Trending</option><option value="likes">Most likes</option><option value="lastModified">Recently updated</option></select>
+        <button id="hfGo" class="go">Search</button></div>
+      <div id="hfDl"></div><div id="hfRes" class="gap"></div>
+      <dialog id="hfDlg" autofocus><div class="row" style="align-items:center"><h3 id="hfTitle" style="margin:0"></h3><span><a id="hfLink" target="_blank" rel="noopener noreferrer" style="margin-right:12px">Open on Hugging Face ↗</a><button id="hfClose">Close</button></span></div>
+        <div class="mute gap" id="hfMachine"></div><div id="hfFiles" class="gap"></div><div class="mute gap" id="hfNote"></div></dialog>
+    </div>
+  </section>
+
+  <section id="t-settings" class="hide">
+    <div class="card"><h3>Appearance</h3>
+      <div class="set"><div><b>Theme</b><span class="mute">System follows your desktop's light or dark style.</span></div>
+        <div class="seg" id="theme" role="group" aria-label="Theme"><button data-v="">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div></div>
+    <div class="card"><h3>Startup</h3>
+      <label class="set"><span><b>Start at login</b><span class="mute" id="loginNote"></span></span><input type="checkbox" role="switch" class="sw" id="swLogin"></label>
+      <label class="set"><span><b>Load the last model at startup</b><span class="mute">On: the model loads when the computer starts, and when you open this app while the server is stopped. Off: the server starts without a model and uses no GPU memory until you load one.</span></span><input type="checkbox" role="switch" class="sw" id="swLoad"></label></div>
+    <div class="card"><h3>Default model settings</h3>
+      <div class="mute">Used by every model that has no setting of its own. To change one model, use Configure on the Models page.</div>
+      <div class="lcform" id="dfForm"></div>
+      <div class="lcbar"><button class="go" id="dfSave">Save</button><button id="dfUndo">Undo changes</button></div></div>
+    <div class="card"><h3>Advanced</h3>
+      <details class="fold"><summary>Running command</summary><div id="cfgNote" class="mute gap"></div><div class="mono well gap" id="cmd"></div><table class="gap"><tbody id="args"></tbody></table></details>
+      <details class="fold"><summary>Service file <span class="mono path" id="unitPath"></span></summary><pre id="unit" class="well gap"></pre></details>
+      <details class="fold"><summary>App settings file <span class="mono path" id="guiPath"></span></summary><pre id="gui" class="well gap"></pre></details></div>
+    <div class="mute" id="ver"></div>
+  </section>
+</div></div>
+<div class="toast" id="toast"></div>
+<dialog id="cfgDlg" aria-labelledby="cfTitle"><h2 id="cfTitle"></h2>
+  <div class="mute">Blank fields use the default model settings.</div>
+  <div class="lcform" id="cfForm"></div>
+  <div class="mute cmdl">Resulting command</div><div class="mono well" id="cfCmd"></div>
+  <div class="lcbar foot"><button id="cfReset">Reset to defaults</button><span class="sp"></span><button id="cfCancel">Cancel</button><button id="cfSaveLoad">Save and load</button><button id="cfSave" class="go">Save</button></div></dialog>
+<dialog id="loadDlg" autofocus><h3 style="margin:0 0 6px">Replace the running model?</h3>
+  <p><b id="ldOld"></b> is loaded now. Loading <b id="ldNew"></b> restarts the server.</p>
+  <p class="mute">Anything using the server loses its connection until the new model has loaded.</p>
+  <div class="lcbar"><button id="ldCancel">Cancel</button><button id="ldGo" class="go">Replace and load</button></div></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gb = b => b == null ? '–' : (b / 1073741824).toFixed(b < 1e10 ? 2 : 1) + ' GB';
+const num = n => n == null ? '–' : Number(n).toLocaleString();
+const fmtUp = s => s == null ? '' : s < 60 ? s + 's' : s < 3600 ? Math.floor(s/60) + 'm' : Math.floor(s/3600) + 'h ' + Math.floor(s%3600/60) + 'm';
+const ago = iso => { const s = (Date.now() - new Date(iso)) / 1000; return s < 90 ? Math.round(s) + 's ago' : s < 5400 ? Math.round(s/60) + 'm ago' : s < 172800 ? Math.round(s/3600) + 'h ago' : Math.round(s/86400) + 'd ago'; };
+const level = (el, pct) => { el.className = 'bar' + (pct > 90 ? ' bad' : pct > 75 ? ' warn' : ''); el.firstChild.style.width = Math.min(pct, 100) + '%'; };
+let tab = 'activity', state = 'unknown';
+const up_ = () => state === 'running' || state === 'loading';  // a model is loaded or on its way
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
+async function api(path, opts) { const r = await fetch(path, opts); return r.json(); }
+
+// ---------- Pages ----------
+const PAGES = { activity: 'Activity', models: 'Models', find: 'Find models', settings: 'Settings' };
+function go(t) {
+  if (!PAGES[t]) t = 'activity';
+  tab = t; $('pageTitle').textContent = PAGES[t];
+  document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('hide', s.id !== 't-' + t));
+  scrollTo(0, 0);
+  try { localStorage.setItem('xui-page', t); } catch (e) {}
+  if (t === 'activity') { loadEvents(true); loadLogs(); }
+  if (t === 'models') loadModels();
+  if (t === 'find') pollDl();
+  if (t === 'settings') { loadSettings(); loadDefaults(); loadAdvanced(); }
+}
+$('nav').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.t); };
+
+async function ctl(action) {
+  if (action === 'stop' && !confirm('Stop llama-server? Anything using it will lose its connection.')) return;
+  [bStart, bStop, bRestart].forEach(b => b.disabled = true);
+  toast(action + '…');
+  const r = await api('/api/service/' + action, { method: 'POST', headers: { 'X-XUI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ model: action === 'stop' ? null : modelSel.value }) });
+  toast(r.ok ? 'Done: ' + action : 'Failed: ' + r.message);
+  refresh();
+}
+let optsKey = '', loadedPath = null, pickedByUser = false;
+modelSel.onchange = () => { pickedByUser = true; refresh(); };
+async function loadModelOpts(selected) {
+  const m = await api('/api/models');
+  const files = m.groups.flatMap(g => g.files).filter(f => !f.mmproj);
+  const key = JSON.stringify(files.map(f => f.path));
+  if (key !== optsKey) { optsKey = key;
+    modelSel.innerHTML = files.map(f => `<option value="${esc(f.path)}">${esc(f.name)} (${gb(f.size)})</option>`).join(''); pickedByUser = false; }
+  if (!pickedByUser) { const want = (selected && selected.kind === 'file' ? selected.value : null) || m.loaded_path; 
+    const o = [...modelSel.options].find(o => o.value === want || (m.loaded_path && o.value === want)); if (o) modelSel.value = o.value; }
+}
+bStart.onclick = () => ctl('start'); bStop.onclick = () => ctl('stop'); bRestart.onclick = () => ctl('restart');
+
+// ---------- Getting started (one-time setup, then first model) ----------
+let gsStep = null, gsDismissed = false;
+const POST = { method: 'POST', headers: { 'X-XUI': '1', 'Content-Type': 'application/json' } };
+function gsShow(step, service) {
+  if (step !== gsStep) {
+    gsStep = step; $('gsErr').textContent = '';
+    $('gsSetup').hidden = step !== 'setup'; $('gsModel').hidden = step !== 'model'; $('gsNone').hidden = step !== 'none';
+    $('gsTitle').textContent = { setup: 'Set up Llama Server', model: 'Choose a model to load', none: 'No model server found' }[step] || '';
+    $('gsLead').textContent = { setup: 'Connect this app to your model server so it can start it and switch models. You only do this once.',
+      model: 'Setup is done. Loading a model restarts the server, so anything using it disconnects briefly.',
+      none: 'There is no systemd service named "' + service + '" on this computer. Install llama-server as a service first, or change the service name in config.json.' }[step] || '';
+    if (step === 'setup') api('/api/setup').then(r => { $('gsDetails').textContent = r.details; if (r.state === 'running') gsWait(); });
+  }
+  document.body.dataset.view = step ? 'gs' : 'app';
+}
+function gsUpdate(s) {
+  if (gsStep === 'model') return;  // stays until the user picks or skips
+  const need = s.dev || gsDismissed ? null : { needed: 'setup', 'no-service': 'none' }[s.service.setup] || null;
+  if (gsStep === 'setup' && !need && s.service.setup !== 'done') return;  // systemctl hiccup: do not flip screens
+  if (gsStep === 'setup' && s.service.setup === 'done') return gsPickModel();
+  gsShow(need, s.service.name);
+}
+async function gsWait() {
+  $('gsGo').disabled = true; $('gsGo').textContent = 'Waiting for your password…'; $('gsErr').textContent = '';
+  let r; do { await new Promise(f => setTimeout(f, 600)); try { r = await api('/api/setup'); } catch { r = { state: 'error', message: 'The app stopped responding. Close it and open it again.' }; } } while (r.state === 'running');
+  $('gsGo').disabled = false; $('gsGo').textContent = 'Set up';
+  if (r.state === 'done') return refresh();
+  $('gsErr').textContent = r.message;
+}
+async function gsPickModel() {
+  gsShow('model');
+  try { await loadModelOpts((await api('/api/launch')).selected); } catch (e) {}
+  $('gsSel').innerHTML = modelSel.innerHTML; $('gsSel').value = modelSel.value;
+  if (!$('gsSel').options.length) { gsShow(null); toast('Setup is done. Search for a model to download.'); go('find'); }
+}
+$('gsGo').onclick = async () => { $('gsGo').disabled = true; const r = await api('/api/setup', POST); if (r.ok) return gsWait(); $('gsGo').disabled = false; $('gsErr').textContent = r.message; };
+$('updGo').onclick = async () => {
+  const b = $('updGo'); b.disabled = true; b.textContent = 'Restarting…';
+  let r; try { r = await api('/api/app/restart', POST); } catch (e) { return; }  // the app is already closing
+  if (!r.ok) toast(r.message);
+  setTimeout(() => { b.disabled = false; b.textContent = 'Restart to update'; }, r.ok ? 5000 : 0);  // still here: cancelled
+};
+$('gsSkip').onclick = () => gsShow(null);
+$('gsAnyway').onclick = () => { gsDismissed = true; gsShow(null); };
+$('gsLoad').onclick = async () => {
+  $('gsLoad').disabled = $('gsSkip').disabled = true; $('gsLoad').textContent = 'Loading…'; $('gsErr').textContent = '';
+  let r; try { r = await api('/api/service/restart', { ...POST, body: JSON.stringify({ model: $('gsSel').value }) }); } catch (e) { r = { ok: false, message: 'The app did not respond.' }; }
+  $('gsLoad').disabled = $('gsSkip').disabled = false; $('gsLoad').textContent = 'Load model';
+  if (!r.ok) { $('gsErr').textContent = 'The model could not be loaded: ' + r.message; return; }
+  modelSel.value = $('gsSel').value; gsShow(null); refresh();
+};
+
+async function refresh() {
+  let s; try { s = await api('/api/status'); } catch { $('pill').textContent = 'GUI backend offline'; if (document.body.dataset.view === 'wait') document.body.dataset.view = 'app'; return; }
+  state = s.state;
+  $('pill').textContent = { running: 'Running', idle: 'No model loaded', loading: 'Loading…', stopped: 'Stopped', failed: 'Failed' }[s.state] || s.state;
+  $('pill').className = 'pill ' + s.state;
+  const p = s.props, up = s.service.uptime;
+  $('upd').hidden = !s.update; $('updV').textContent = s.update || '';
+  gsUpdate(s);
+  $('dev').style.display = s.dev ? 'block' : 'none';
+  loadedPath = p?.model_path;
+  if (!window._optsT || Date.now() - window._optsT > 10000) { window._optsT = Date.now(); loadModelOpts(s.selected); }
+  const differs = s.state === 'running' && modelSel.value && loadedPath && (loadedPath !== modelSel.value);
+  bRestart.textContent = differs ? 'Switch model' : 'Restart'; bRestart.className = differs ? 'go' : '';
+  bStart.textContent = s.state === 'idle' ? 'Load' : 'Start'; bStart.disabled = up_();
+  bStop.disabled = s.state === 'stopped'; bRestart.disabled = s.state === 'stopped' || s.state === 'idle';
+  $('ver').textContent = 'Version ' + s.version;
+
+  $('mName').textContent = p ? p.model_alias : '–';
+  $('mMeta').textContent = p ? [p.model_ftype, Object.keys(p.modalities || {}).filter(k => p.modalities[k]).join('/'), up != null ? 'up ' + fmtUp(up) : '', 'pid ' + s.service.pid].filter(Boolean).join(' · ')
+                              : ({ loading: 'Model is loading…', idle: 'Server is running' }[s.state] || 'Server not running');
+  const slots = s.slots || [], busy = slots.filter(x => x.is_processing).length;
+  $('slot').textContent = !slots.length ? '–' : busy ? 'Processing' : 'Idle';
+  $('slotSub').textContent = slots.length ? busy + ' of ' + slots.length + ' slot(s) busy' : '';
+  const nctx = slots[0]?.n_ctx ?? p?.default_generation_settings?.n_ctx;
+  $('ctxMax').textContent = num(nctx);
+
+  const rq = s.requests, last = rq[rq.length - 1];
+  if (last) {
+    $('gTps').textContent = last.gen_tps?.toFixed(1) ?? '–'; $('gSub').textContent = num(last.gen_tokens) + ' tokens · ' + ago(last.ts);
+    $('pTps').textContent = last.prompt_tps?.toFixed(0) ?? '–'; $('pSub').textContent = num(last.prompt_tokens) + ' tokens · ' + ago(last.ts);
+    $('ctxUsed').textContent = num(last.total_tokens);
+    const pct = nctx ? last.total_tokens / nctx * 100 : 0; level($('ctxBar'), pct);
+    $('ctxSub').textContent = nctx ? pct.toFixed(1) + '% of window used by the last request' : 'Used by the last request';
+  } else { ['gTps', 'pTps', 'ctxUsed'].forEach(i => $(i).textContent = '–'); level($('ctxBar'), 0); $('ctxSub').textContent = 'No requests logged yet'; }
+  $('reqs').innerHTML = rq.slice(-8).reverse().map(r => `<tr><td>${ago(r.ts)}</td><td class="r">${num(r.prompt_tokens)}</td><td class="r">${r.prompt_tps?.toFixed(0) ?? '–'}</td><td class="r">${num(r.gen_tokens)}</td><td class="r">${r.gen_tps?.toFixed(1) ?? '–'}</td><td class="r">${num(r.total_tokens)}</td></tr>`).join('') || '<tr><td colspan="6" class="mute">No requests yet</td></tr>';
+  spark(rq.map(r => r.gen_tps || 0));
+
+  const ep = s.endpoints, rows = [['Base URL (this machine)', ep.local], ['Base URL (network)', ep.lan], ['Model name', ep.model]].filter(r => r[1]);
+  $('eps').innerHTML = rows.map(r => `<tr><td class="mute" style="width:190px">${r[0]}</td><td class="mono">${esc(r[1])}</td><td class="cp"><button class="ib" data-tip="Copy" aria-label="Copy ${r[0]}" data-v="${esc(r[1])}">${ICON_COPY}</button></td></tr>`).join('');
+  $('epNote').textContent = ep.api_key ? 'This server requires an API key (--api-key).' : 'No API key is required; use any placeholder value if the app asks for one.';
+  const g = s.gpus[0];
+  if (g) {
+    $('vUsed').textContent = gb(g.vram_used); $('vTot').textContent = gb(g.vram_total);
+    const vp = g.vram_used / g.vram_total * 100; level($('vBar'), vp); $('vSub').textContent = vp.toFixed(0) + '% used · ' + g.card + (g.gtt_used > 5e8 ? ' · +' + gb(g.gtt_used) + ' spilled to system RAM (GTT)' : '');
+    $('gpuBusy').textContent = g.busy ?? '–'; level($('gBar'), g.busy || 0);
+    $('gSub2').textContent = [g.temp != null ? g.temp.toFixed(0) + '°C' : '', g.power != null ? g.power.toFixed(0) + (g.power_cap ? ' / ' + g.power_cap.toFixed(0) : '') + ' W' : '', g.sclk ? g.sclk.toFixed(0) + ' MHz' : ''].filter(Boolean).join(' · ');
+  } else { $('vSub').textContent = 'No amdgpu VRAM info found in /sys/class/drm'; }
+}
+
+function spark(v) {
+  const el = $('spark'); if (v.length < 2) { el.innerHTML = ''; return; }
+  const max = Math.max(...v, 1), w = 400, h = 44;
+  const pts = v.map((y, i) => [i / (v.length - 1) * w, h - 3 - y / max * (h - 8)]);
+  el.innerHTML = `<polyline fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
+}
+
+// ---------- Launch settings: one form, used for a single model (dialog) and for the defaults (Settings) ----------
+let LCD = null;
+const post = (path, body) => api(path, { ...POST, body: JSON.stringify(body) });
+function launchForm(form, onchange) {
+  const F = { scope: '', base: '{}' };
+  F.values = () => { const v = {}; form.querySelectorAll('[data-k]').forEach(el => v[el.dataset.k] = el.value.trim()); return v; };
+  F.dirty = () => JSON.stringify(F.values()) !== F.base;
+  F.render = scope => {
+    F.scope = scope; const ov = scope ? (LCD.models[scope] || {}) : LCD.defaults;
+    form.innerHTML = LCD.fields.filter(f => scope ? !f.global : !f.model_only).map(f => {
+      const def = f.key === 'alias' ? baseName(scope).replace(/\.gguf$/, '') : (LCD.defaults[f.key] ?? ''), val = ov[f.key] ?? '';
+      const inp = f.type === 'select'
+        ? `<select data-k="${f.key}"><option value="">${scope ? 'default (' + esc(def || 'none') + ')' : 'not set'}</option>${f.options.map(o => `<option ${String(val) === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
+        : `<input data-k="${f.key}" value="${esc(val)}" placeholder="${scope ? 'default: ' + esc(def === '' ? 'none' : def) : (f.key === 'extra' ? 'e.g. --threads 6 --jinja' : 'not set')}">`;
+      return `<label class="${f.key === 'extra' ? 'full' : ''}">${esc(f.label)}${inp}</label>`;
+    }).join('');
+    F.base = JSON.stringify(F.values()); onchange(F);
+  };
+  F.save = async () => {
+    const r = await post('/api/launch', { scope: F.scope, values: F.values() });
+    if (r.ok) { F.base = JSON.stringify(F.values()); LCD = await api('/api/launch'); onchange(F); }
+    toast(r.message); return r.ok;
+  };
+  form.oninput = () => onchange(F);
+  return F;
+}
+const cmdHtml = c => esc(c).replace(/(^|\s)(--?[a-z][\w-]*)/g, '$1<span class="flag">$2</span>');  // never wrap inside a flag
+let cfT = null;
+const cf = launchForm($('cfForm'), F => {
+  $('cfReset').disabled = !Object.values(F.values()).some(Boolean);
+  $('cfSave').disabled = !F.dirty();
+  clearTimeout(cfT); cfT = setTimeout(async () => { const scope = F.scope, r = await post('/api/launch/preview', { scope, values: F.values() }); if (scope === F.scope) $('cfCmd').innerHTML = r.cmd ? cmdHtml(r.cmd) : esc('⚠ ' + r.message); }, $('cfgDlg').open ? 250 : 0);
+});
+async function configure(path) {
+  LCD = await api('/api/launch');
+  $('cfTitle').textContent = baseName(path); $('cfCmd').textContent = '…';
+  cf.render(path); $('cfgDlg').showModal(); $('cfgDlg').scrollTop = 0;
+}
+const cfClose = () => { if (!cf.dirty() || confirm('Discard your changes to ' + baseName(cf.scope) + '?')) $('cfgDlg').close(); };
+$('cfCancel').onclick = cfClose;
+$('cfgDlg').addEventListener('cancel', e => { e.preventDefault(); cfClose(); });  // Escape
+$('cfgDlg').addEventListener('mousedown', e => { const b = $('cfgDlg').getBoundingClientRect(); if (e.target === $('cfgDlg') && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) cfClose(); });  // backdrop
+$('cfReset').onclick = () => { $('cfForm').querySelectorAll('[data-k]').forEach(el => el.value = ''); $('cfForm').oninput(); };
+$('cfSave').onclick = async () => { if (await cf.save()) { $('cfgDlg').close(); if (tab === 'models') loadModels(); } };
+$('cfSaveLoad').onclick = async () => { const path = cf.scope; if (!cf.dirty() || await cf.save()) { $('cfgDlg').close(); if (tab === 'models') loadModels(); requestLoad(path); } };
+
+// ---------- Settings ----------
+const df = launchForm($('dfForm'), F => { $('dfSave').disabled = $('dfUndo').disabled = !F.dirty(); });
+async function loadDefaults() { if ($('dfForm').children.length && df.dirty()) return; LCD = await api('/api/launch'); df.render(''); }
+$('dfSave').onclick = () => df.save();
+$('dfUndo').onclick = () => df.render('');
+function paintSettings(r) {
+  $('swLoad').checked = r.load_on_start; $('swLogin').checked = !!r.start_at_login; $('swLogin').disabled = r.start_at_login == null;
+  $('loginNote').textContent = r.start_at_login == null ? 'Not available in this copy of the app.' : 'Opens in the tray, without a window.';
+}
+let setBusy = false;
+async function loadSettings() { const r = await api('/api/settings'); if (!setBusy) paintSettings(r); }
+async function saveSetting(key, el) {
+  setBusy = true;
+  let r; try { r = await post('/api/settings', { [key]: el.checked }); } catch (e) { r = { ok: false, message: 'the app did not respond' }; }
+  setBusy = false;
+  if (r.ok) paintSettings(r); else { el.checked = !el.checked; toast('Not saved: ' + r.message); }
+}
+$('swLoad').onchange = () => saveSetting('load_on_start', $('swLoad'));
+$('swLogin').onchange = () => saveSetting('start_at_login', $('swLogin'));
+function paintTheme() { const t = document.documentElement.dataset.theme || ''; document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === t)); }
+$('theme').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const t = b.dataset.v;
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  try { t ? localStorage.setItem('xui-theme', t) : localStorage.removeItem('xui-theme'); } catch (e) {}
+  paintTheme();
+};
+paintTheme();
+async function loadAdvanced() {
+  const c = await api('/api/config');
+  $('cfgNote').textContent = c.running_args.length ? 'Read from the running server, so this is what is in effect now.' : 'The server is stopped.';
+  $('args').innerHTML = c.running_args.map(a => `<tr><td class="mono" style="width:220px">${esc(a.flag || '(arg)')}</td><td class="mono">${esc(a.value) || '<span class="mute">on</span>'}</td></tr>`).join('');
+  $('cmd').innerHTML = cmdHtml(c.running_cmd); $('cmd').hidden = !c.running_cmd; $('unit').textContent = c.unit_text; $('unitPath').textContent = c.unit_file;
+  $('gui').textContent = JSON.stringify(c.gui_config, null, 2); $('guiPath').textContent = c.gui_config_path;
+}
+const ICON_COPY = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>';
+const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>';
+const ICON_RUN = '<svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>';
+const ICON_BUSY = '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
+const ICON_OK = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+const ICON_SLIDERS = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>';
+const ICON_FOLDER = '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+async function copyText(t, b) {
+  try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+  b.innerHTML = ICON_OK; b.dataset.tip = 'Copied'; setTimeout(() => { b.innerHTML = ICON_COPY; b.dataset.tip = 'Copy'; }, 1200);
+}
+$('eps').onclick = e => { const b = e.target.closest('button'); if (b) copyText(b.dataset.v, b); };
+const GLYPH = {
+  vision: ['Vision (mmproj in same folder)', '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="5.5"/><circle cx="12" cy="12" r="2.5"/></svg>'],
+  code: ['Coding-tuned', '<svg viewBox="0 0 24 24"><path d="m8 6-6 6 6 6"/><path d="m16 6 6 6-6 6"/></svg>'],
+  instruct: ['Instruct-tuned', '<svg viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>'],
+  moe: ['Mixture of experts', '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>'],
+};
+const mcell = f => (f.caps || []).map(c => GLYPH[c] ? `<span class="glyph" title="${esc(GLYPH[c][0])}">${GLYPH[c][1]}</span>` : '').join('') +
+  [f.quant ? `<span class="tag" title="Quantization">${esc(f.quant)}</span>` : '',
+   f.params ? `<span class="tag p" title="Parameters">${esc(f.params)}</span>` : '',
+   f.ctx ? `<span class="tag" title="Max context (model header)">${esc(f.ctx)}</span>` : '',
+   f.speed ? `<span class="tag" title="Average over the last ${f.speed.runs} request(s) on this model (token-weighted)">${f.speed.prefill != null ? 'prefill ' + f.speed.prefill + ' t/s' : ''}${f.speed.prefill != null && f.speed.gen != null ? ' · ' : ''}${f.speed.gen != null ? 'write ' + f.speed.gen + ' t/s' : ''}</span>` : '',
+   f.fit ? `<span class="tag ${FIT[f.fit.level] || ''}" title="${esc(f.fit.note)}">${esc(f.fit.label)}</span>` : '',
+   LCD && LCD.models[f.path] ? '<span class="tag" title="Has its own launch settings">Customised</span>' : ''].filter(Boolean).join('');
+const dirs = [], delPaths = [];
+let mdlKey = '';
+const loadBtn = f => {
+  if (f.mmproj) return '';
+  if (f.loaded && state === 'running') return `<button class="ib lb run" data-tip="Running now" aria-label="Running now" disabled>${ICON_RUN}</button>`;
+  if (state === 'loading' && f.path === modelSel.value) return `<button class="ib lb busy" data-tip="Loading…" aria-label="Loading" disabled>${ICON_BUSY}</button>`;
+  return `<button class="ib lb" data-tip="Load model" aria-label="Load model" data-load="${esc(f.path)}">${ICON_PLAY}</button>`;
+};
+const baseName = p => String(p || '').split('/').pop();
+function loadModelNow(path) {
+  modelSel.value = path; pickedByUser = true;
+  ctl(state === 'stopped' || state === 'failed' ? 'start' : 'restart');
+}
+function requestLoad(path) {
+  if (up_() && path !== loadedPath) {  // replacing something that is up or coming up
+    $('ldOld').textContent = baseName(loadedPath) || baseName(modelSel.value) || 'The current model'; $('ldNew').textContent = baseName(path);
+    $('ldGo').onclick = () => { $('loadDlg').close(); loadModelNow(path); };
+    $('loadDlg').showModal();
+  } else loadModelNow(path);
+}
+$('ldCancel').onclick = () => $('loadDlg').close();
+// Vision projectors are listed under the model(s) in their folder (launch pairs by folder); lone projectors stay as rows.
+function modelRows(files, loc) {
+  const models = files.filter(f => !f.mmproj), projs = files.filter(f => f.mmproj);
+  const folders = new Set(models.map(f => f.folder));
+  const row = f => `<tr><td class="act">${loadBtn(f)}</td><td><div class="mname">${esc(f.name)}${f.loaded ? ' <span class="tag ok">loaded</span>' : ''}${f.mmproj ? '<span class="tag">vision projector</span>' : ''}</div><div class="mtags">${mcell(f)}</div></td><td>${loc(f.folder, true, f.path)}</td><td class="r">${gb(f.size)}</td><td class="cfg">${f.mmproj ? '' : `<button class="cfg" title="Configure" data-cfg="${esc(f.path)}">${ICON_SLIDERS}<span class="t">Configure</span></button>`}</td></tr>`;
+  const sub = f => `<tr class="sub"><td class="act"></td><td><div class="subname"><span class="mute">&#8627;</span> ${esc(f.name)}<span class="tag">vision projector</span></div></td><td></td><td class="r">${gb(f.size)}</td><td></td></tr>`;
+  return models.map(m => row(m) + projs.filter(x => x.folder === m.folder).map(sub).join('')).join('') +
+    projs.filter(x => !folders.has(x.folder)).map(row).join('');
+}
+async function loadModels() {
+  mdlKey = state + '|' + loadedPath;
+  if (!$('modelGroups').children.length) $('modelGroups').innerHTML = '<div class="mute">Looking for models…</div>';
+  const [m, l] = await Promise.all([api('/api/models'), api('/api/launch')]);
+  if (!$('cfgDlg').open) LCD = l;
+  dirs.length = delPaths.length = 0;
+  const loc = (p, cut, del) => { dirs.push(p); const i = dirs.length - 1; return `<span class="loc"><span class="mono${cut ? ' cut' : ''}" title="${esc(p)}">${cut ? `<bdo dir="ltr">${esc(p)}</bdo>` : esc(p)}</span><button class="ib" data-tip="Copy path" aria-label="Copy path" data-copy="${i}">${ICON_COPY}</button><button class="ib" data-tip="Open in Files" aria-label="Open in Files" data-open="${i}">${ICON_FOLDER}</button>${del ? `<button class="ib" data-tip="Delete model" aria-label="Delete model" data-del="${delPaths.push(del) - 1}">${ICON_TRASH}</button>` : ''}</span>`; };
+  $('modelGroups').innerHTML = m.groups.map(g => `<div class="grp"><h2>${loc(g.dir)} <span class="tag">${g.exists ? g.files.length + ' files · ' + gb(g.total) : 'folder not found'}</span></h2>` +
+    (g.files.length ? `<div class="card"><table class="mt"><colgroup><col style="width:52px"><col class="nm"><col class="lc"><col style="width:86px"><col class="cfg"></colgroup><thead><tr><th></th><th>Model</th><th>Location</th><th class="r">Size</th><th></th></tr></thead><tbody>` +
+      modelRows(g.files, loc) + '</tbody></table></div>' : '') + '</div>').join('') +
+    '<div class="mute gap">Models are read from the folders listed as model_dirs in the app settings file (Settings, Advanced).</div>';
+}
+$('modelGroups').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.copy != null) {
+    const t = dirs[b.dataset.copy];
+    try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+    b.innerHTML = ICON_OK; b.dataset.tip = 'Copied'; setTimeout(() => { b.innerHTML = ICON_COPY; b.dataset.tip = 'Copy path'; }, 1200);
+  } else if (b.dataset.cfg) {
+    configure(b.dataset.cfg);
+  } else if (b.dataset.load) {
+    requestLoad(b.dataset.load);
+  } else if (b.dataset.del != null) {
+    const path = delPaths[b.dataset.del];
+    if (!confirm('Permanently delete ' + baseName(path) + ' from disk?\n\n' + path + '\n\nThis cannot be undone.')) return;
+    const r = await api('/api/models/delete', { method: 'POST', headers: { 'X-XUI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+    toast(r.message); if (r.ok) loadModels();
+  } else if (b.dataset.open != null) {
+    const r = await api('/api/open', { method: 'POST', headers: { 'X-XUI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ path: dirs[b.dataset.open] }) });
+    if (!r.ok) toast('Could not open: ' + r.message);
+  }
+};
+let logText = '';
+const logSelecting = () => { const sel = getSelection(); return sel && !sel.isCollapsed && $('logs').contains(sel.anchorNode); };
+async function loadLogs(force) {
+  const el = $('logs');
+  if (!$('jr').open || (!force && (!$('logLive').checked || logSelecting()))) return;  // never rewrite the text under a selection or while paused
+  const l = await api('/api/logs'), text = l.lines.join('\n');
+  if (text === logText) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40, top = el.scrollTop;
+  logText = text; el.textContent = text;
+  el.scrollTop = atBottom ? el.scrollHeight : top;  // follow the tail only if you were already at the bottom
+}
+$('logLive').onchange = () => { $('logNote').textContent = $('logLive').checked ? '' : 'Paused'; if ($('logLive').checked) loadLogs(); };
+$('bLogs').onclick = () => loadLogs(true);
+$('jr').ontoggle = async () => { await loadLogs(true); $('logs').scrollTop = $('logs').scrollHeight; };
+$('bLogCopy').onclick = async () => {
+  const sel = logSelecting() ? getSelection().toString() : logText, b = $('bLogCopy');
+  try { await navigator.clipboard.writeText(sel); } catch { const t = document.createElement('textarea'); t.value = sel; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1200);
+};
+$('bLogCopy').onmousedown = e => e.preventDefault();  // keep the text selection when clicking Copy
+
+// ---------- Hugging Face search + download ----------
+const hfPost = (p, b) => api(p, { method: 'POST', headers: { 'X-XUI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(0) + ' MB';
+let hfRepo = null, dlState = {};
+async function hfSearch() {
+  const q = $('hfQ').value.trim(); if (!q) { hfRepo = null; $('hfRes').innerHTML = '<div class="mute">Type a model name above and press Search (e.g. gemma, qwen coder, unsloth).</div>'; return; }
+  $('hfRes').innerHTML = '<div class="mute">Searching…</div>'; hfRepo = null;
+  const r = await api('/api/hf/search?q=' + encodeURIComponent(q) + '&sort=' + $('hfSort').value);
+  if (r.error) { $('hfRes').innerHTML = `<div class="mute">⚠ ${esc(r.error)}</div>`; return; }
+  $('hfRes').innerHTML = r.results.length ? `<table><thead><tr><th>Repository</th><th class="r">Downloads</th><th class="r">Likes</th><th class="r">Updated</th></tr></thead><tbody>` +
+    r.results.map(m => `<tr><td><a href="#" data-repo="${esc(m.id)}">${esc(m.id)}</a></td><td class="r">${num(m.downloads)}</td><td class="r">${num(m.likes)}</td><td class="r">${m.updated ? ago(m.updated) : ''}</td></tr>`).join('') + '</tbody></table>'
+    : '<div class="mute">No GGUF models found.</div>';
+}
+const FIT = { good: 'ok', tight: 'warn', partial: 'warn', no: 'bad' };
+async function hfOpen(repo) {
+  hfRepo = repo; $('hfTitle').textContent = repo; $('hfLink').href = 'https://huggingface.co/' + repo; $('hfMachine').textContent = ''; $('hfNote').textContent = '';
+  $('hfFiles').innerHTML = '<div class="mute">Loading files…</div>'; if (!$('hfDlg').open) $('hfDlg').showModal();
+  const r = await api('/api/hf/files?repo=' + encodeURIComponent(repo));
+  if (hfRepo !== repo) return;
+  if (r.error) { $('hfFiles').innerHTML = `<div class="mute">⚠ ${esc(r.error)}</div>`; return; }
+  const m = r.machine || {};
+  $('hfMachine').textContent = 'Your machine: ' + (m.vram ? gb(m.vram) + ' VRAM' : 'no GPU found') + ' · ' + gb(m.ram) + ' RAM. "Runs on this machine" is an estimate from file size (context and KV cache not exactly modelled).';
+  $('hfNote').textContent = 'Files are saved to ' + r.dir + '/<owner>/<repo>/';
+  $('hfFiles').innerHTML = r.files.length ? `<table><thead><tr><th>File</th><th class="r">Size</th><th>Runs on this machine</th><th></th></tr></thead><tbody>` +
+    r.files.map(f => `<tr><td>${esc(f.name)}${f.mmproj ? '<span class="tag">vision projector</span>' : ''}${f.have ? '<span class="tag ok">downloaded</span>' : ''}</td><td class="r">${mb(f.size)}</td>` +
+      `<td>${f.fit ? `<span class="tag ${FIT[f.fit.level]}" style="margin:0" title="${esc(f.fit.note)}">${esc(f.fit.label)}</span> <span class="mute">${esc(f.fit.note)}</span>` : '<span class="mute">–</span>'}</td>` +
+      `<td class="r"><button data-dl="${esc(f.paths[0])}" ${f.have ? 'disabled' : ''}>Download</button></td></tr>`).join('') + '</tbody></table>' : '<div class="mute">No .gguf files in this repo.</div>';
+}
+$('hfClose').onclick = () => $('hfDlg').close();
+$('hfDlg').addEventListener('click', e => { if (e.target === $('hfDlg')) $('hfDlg').close(); });  // backdrop click
+$('hfDlg').addEventListener('close', () => { hfRepo = null; });
+async function pollDl() {
+  const r = await api('/api/hf/downloads'); const ds = r.downloads || [], n = ds.filter(d => d.state === 'running').length;
+  $('dlCount').textContent = n || ''; $('dlCount').title = n + ' downloading';
+  let finished = false;
+  for (const d of ds) { if (dlState[d.id] === 'running' && d.state !== 'running') { finished = true; toast(d.state === 'done' ? 'Downloaded ' + d.name : d.name + ': ' + (d.error || d.state)); } dlState[d.id] = d.state; }
+  const shown = ds.filter(d => d.state === 'running' || dlState['hide' + d.id] !== 1).reverse();
+  $('hfDl').innerHTML = shown.length ? '<div class="gap">' + shown.map(d => `<div class="gap"><div class="row"><span>${esc(d.repo)} / ${esc(d.name)}${d.state === 'done' ? '<span class="tag ok">done</span>' : d.state === 'error' ? '<span class="tag" style="background:var(--bad);color:#fff">failed</span>' : d.state === 'cancelled' ? '<span class="tag">cancelled</span>' : ''}</span>` +
+    `<span class="mute">${d.state === 'running' ? mb(d.done) + ' / ' + mb(d.total) + (d.speed ? ' · ' + (d.speed / 1048576).toFixed(1) + ' MB/s' : '') : esc(d.error || '')}` +
+    `${d.state === 'running' ? ` <button data-cancel="${d.id}">Cancel</button>` : ` <button data-hide="${d.id}">Dismiss</button>`}</span></div>` +
+    (d.state === 'running' ? `<progress max="${d.total}" value="${d.done}" style="width:100%"></progress>` : '') + '</div>').join('') + '</div>' : '';
+  if (finished) { if (tab === 'models') loadModels(); loadModelOpts(); if (hfRepo && $('hfDlg').open) hfOpen(hfRepo); }
+}
+$('hfGo').onclick = hfSearch; $('hfQ').onkeydown = e => { if (e.key === 'Enter') hfSearch(); }; $('hfSort').onchange = hfSearch;
+$('hf').onclick = async e => {
+  const a = e.target.closest('a[data-repo]'); if (a) { e.preventDefault(); return hfOpen(a.dataset.repo); }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.dl) { const r = await hfPost('/api/hf/download', { repo: hfRepo, path: b.dataset.dl }); if (!r.ok) toast(r.message); else { dlState[r.id] = 'running'; pollDl(); } }
+  if (b.dataset.hide) { dlState['hide' + b.dataset.hide] = 1; pollDl(); }
+  if (b.dataset.cancel) { await hfPost('/api/hf/cancel', { id: +b.dataset.cancel }); pollDl(); }
+};
+let dlTick = 0;
+setInterval(() => { if (!document.hidden && (tab === 'find' || ++dlTick % 3 === 0)) pollDl(); }, 1000);
+
+// ---------- Important events ----------
+const EVK = { crash: ['Problems', 'Service'], restart: ['Problems', 'Service'], start: ['Service'], stop: ['Service'], loaded: ['Service'], chat: ['Chats'] };
+const EVC = { error: 'bad', warn: 'warn', ok: 'ok', info: '' };
+let evFilter = 'All', evJson = '';
+const evTime = iso => { const d = new Date(iso), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t; };
+const evSelecting = () => { const sel = getSelection(); return sel && !sel.isCollapsed && $('events').contains(sel.anchorNode); };
+async function loadEvents(force) {
+  if (!force && evSelecting()) return;
+  const r = await api('/api/events'), j = JSON.stringify(r) + evFilter;
+  if (j === evJson) return; evJson = j;
+  const list = r.events.filter(e => evFilter === 'All' || (EVK[e.kind] || []).includes(evFilter));
+  $('evCount').textContent = list.length + (list.length === 300 ? '+' : '');
+  const box = $('events'), top = box.scrollTop;
+  box.innerHTML = list.length ? '<table><tbody>' + list.map(e => `<tr><td class="mono" style="white-space:nowrap;width:1%">${esc(evTime(e.ts))}</td>` +
+    `<td style="white-space:nowrap;width:1%"><span class="tag ${EVC[e.level] || ''}" style="margin:0">${esc(e.title)}</span>${e.count > 1 ? ` <b>×${e.count}</b>` : ''}</td>` +
+    `<td class="mute">${esc(e.detail)}${e.ts_last ? ` <span class="mono">(until ${esc(evTime(e.ts_last))})</span>` : ''}</td></tr>`).join('') + '</tbody></table>'
+    : '<div class="mute">No matching events in the last 7 days.</div>';
+  box.scrollTop = top;
+}
+$('evFilters').onclick = e => { const b = e.target.closest('button'); if (!b) return; evFilter = b.dataset.f === 'all' ? 'All' : b.textContent;
+  document.querySelectorAll('#evFilters button').forEach(x => x.classList.toggle('go', x === b)); loadEvents(true); };
+
+let evTick = 0;
+hfSearch();  // shows the hint
+let page = ''; try { page = localStorage.getItem('xui-page'); } catch (e) {}
+go(page);
+refresh();
+setInterval(() => {
+  if (document.hidden) return;
+  refresh();
+  if (tab === 'models' && mdlKey !== state + '|' + loadedPath) loadModels();
+  if (tab === 'activity') { loadLogs(); if (++evTick % 3 === 0) loadEvents(); }
+  if (tab === 'settings') loadSettings();  // the tray menu can change it too
+}, 2000);
+</script>
+</body>
+</html>

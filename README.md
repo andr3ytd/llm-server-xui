@@ -1,2 +1,204 @@
-# llm-server-xui
-GUI for your LLM Server to load, adjust and test your models without command line.
+# Llama Server (llama-xui)
+
+A Linux desktop app for running local LLMs with `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp).
+Pick a model, load it and watch it work, without editing command lines or systemd units each time.
+
+![Activity page: API address, token speeds, context use, GPU memory and load, and recent requests](docs/screenshot.webp)
+
+## Main features
+
+- **Control the server**: load, restart or stop from the window or the tray icon. `llama-server` runs as a systemd
+  service, so closing the window leaves it running.
+- **Watch activity**: generation and prompt speed, context use, recent requests, events and the live log, plus VRAM,
+  load, temperature and power on AMD GPUs.
+- **Find and download models**: search Hugging Face for GGUF files, see whether each should fit in memory (VRAM is
+  detected on AMD GPUs only), and resume interrupted downloads.
+- **Tune each model**: context size, GPU layers, KV cache type and extra flags, with shared defaults.
+- **Connect other apps**: copy the OpenAI-compatible base URL into any chat app or coding tool.
+- **Start your way**: load the last model at boot, or start idle with no GPU memory used.
+- **Small and local**: Python 3, GTK 3 and WebKit2GTK from your distribution, with no pip or npm packages. The dashboard
+  listens on `127.0.0.1` only.
+
+See [Install](#install) to get started.
+
+## How it behaves
+
+- Opening the app shows the window. It never restarts the server. Only the Start / Restart / Stop buttons
+  (page or tray menu) touch the service.
+- Launching it again shows the existing window (single instance). Minimise works normally.
+- Closing the window (X) hides it to the tray; downloads, the local backend and the server keep running.
+- **Quit and stop server** (tray menu, Ctrl+Q, or closing the window when there is no tray) stops `llama-server`
+  and then exits, showing "Stopping server…" meanwhile. If the server is already stopped it just exits. If the
+  stop fails you get the error with "Stay open" or "Quit anyway". With downloads active it asks once first.
+  Only an explicit quit stops the server: SIGTERM, logout or a crash do not. Opening the app never starts it.
+  The development copy (`make run`) does not stop the server on quit (its menu says so);
+  `LLAMA_XUI_STOP_ON_QUIT=0|1` overrides either way.
+- Pages, in the sidebar: **Activity** (speed, GPU, requests, events, journal), **Models** (load, Configure, delete),
+  **Find models** (Hugging Face search and downloads) and **Settings** (theme, startup, default model settings, and
+  read-only details under Advanced). The app reopens on the last page.
+- Updating: installing a newer package does not change the copy that is running. The app notices within seconds and
+  offers **Restart to update** (in the window and the tray menu). That restarts only the app, not `llama-server`.
+- Tray menu: server status, Open, Start / Restart / Stop server (Start reads "Load selected model" while the server is up idle), "Start at login" (off by default; writes
+  `~/.config/autostart/dev.llamaxui.LlamaServer.desktop` which runs `llama-xui --hidden`), Quit and stop server.
+- Without the tray library, or on a desktop with no tray host, the app still works; closing the window then quits
+  instead of hiding, so a window is never stranded invisible.
+- The backend listens on `127.0.0.1` only (port `gui_port`, default 27184) inside the app process. If the port is
+  taken the app says so and exits. Requests are checked for a loopback `Host` header and POSTs need `X-XUI: 1`.
+  Model-folder path checks guard delete, open-folder and model selection.
+
+## Where things live
+
+| What | Where |
+|---|---|
+| Code | `/usr/lib/llama-xui` (launcher `/usr/bin/llama-xui`) |
+| Settings: `config.json`, `launch-config.json` | `${XDG_CONFIG_HOME:-~/.config}/llama-xui` |
+| State: `model.sel`, `launch.args`, `session`, `speed-history.json`, `webkit/` (theme etc.) | `${XDG_STATE_HOME:-~/.local/state}/llama-xui` |
+
+`config.json` has the service name, ports and model folders; `launch-config.json` the llama-server binary and
+launch defaults. Generic examples: `llama_xui/defaults/`.
+
+systemd starts the service without your desktop session's environment, so `llama-xui setup` writes the resolved
+config and state directories into the service drop-in (`Environment=LLAMA_XUI_CONFIG_DIR=…`). The GUI and the
+service therefore always read the same files.
+
+First run: if the settings are missing, the app copies (never moves, never overwrites) them from the old
+`llm-server-xui` folder, which it finds from the service's current `ExecStart` (or `LLAMA_XUI_LEGACY_DIR`, or
+`llama-xui setup --from DIR`). This happens once per state directory (marker `.migrated-from`), so a cleared
+`start-idle` is not brought back. With no old folder, generic defaults are created.
+
+### Loading a model at startup
+
+`load_on_start` in `config.json` (Settings, Startup; off until you turn it on) decides what happens when the computer
+starts. On: the last model loads. Off: the service starts in router mode with no model and no GPU memory used. When it
+is on, opening the app also loads the last model if the server is stopped, except after **Restart to update**.
+
+Loading a model by hand never changes the setting. It is recorded in the `session` state file together with the kernel's
+boot id, so a crash brings the same model back and the next boot follows the setting again. See `llama_xui/startup.py`.
+The `start-idle` flag of older versions is honoured until the app is first opened, then removed.
+
+### How it works
+
+The app writes the final command to `launch.args`, which the service runs. Token speeds are parsed from the service's
+journal, and GPU stats come from amdgpu sysfs (no rocm-smi).
+
+## Development
+
+```bash
+make run     # development copy: app id dev.llamaxui.LlamaServer.Dev, port 27185, data in ./.dev
+make test    # unittest suite (stdlib only)
+make shots   # screenshots of every page from the app's engine, service faked (build/shots/)
+make deb     # dist/llama-xui_<version>_all.deb  (dpkg-deb; also runs desktop-file-validate)
+```
+
+`make run` can run beside the installed app. It does not write the live service's files (it uses `./.dev`, and only
+*reads* the old folder for the first-run copy). **Its Start / Restart / Stop buttons control the real
+`llama-server` service**, and the page shows a banner saying so. Its model and settings are its own copy; the
+service reads the installed app's. It has no desktop file, so the dock shows a generic icon, and "Start at login"
+is disabled.
+
+`tests/gui_smoke.py` is a manual window test (needs a display; uses a fake tray): see its docstring.
+
+Layout: `llama_xui/` (`paths.py` directories and migration, `svc.py` systemd control, `entry.py` the service entry
+point, `backend.py` HTTP API, `app.py` GTK window and tray, `setup.py`, `cli.py`), `llama_xui/static/` (page and
+icon), `packaging/`, `tests/`. The shell scripts in the root and `xui.py` (now a thin shim) only serve
+the old folder setup.
+
+## Install
+
+Requirements: Ubuntu or Debian with Python 3.11+ and WebKit2GTK 4.1, a `llama-server` binary from
+[llama.cpp](https://github.com/ggml-org/llama.cpp), and a systemd **system** service that runs it. Live GPU stats
+need an AMD GPU (amdgpu driver).
+
+The app manages an existing service; it does not create one. If you have none, create
+`/etc/systemd/system/llama-server.service` with your own user name:
+
+```ini
+[Unit]
+Description=llama.cpp server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=YOUR_USER
+ExecStart=/usr/local/bin/llama-server --host 127.0.0.1 --port 8080
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+then `sudo systemctl daemon-reload && sudo systemctl enable llama-server`. Setup (below) replaces `ExecStart` with the
+app's own entry point through a drop-in; the unit file itself is not edited.
+
+Build and install the package:
+
+```bash
+sudo apt install make desktop-file-utils
+make deb
+sudo apt install ./dist/llama-xui_*_all.deb
+```
+
+This only adds files under `/usr`: no user files are touched and the service is not restarted. Dependencies include
+`gir1.2-ayatanaappindicator3-0.1` for the tray; on GNOME the *AppIndicator* extension must be enabled (Ubuntu does).
+
+Start "Llama Server" from the app grid. Until the service uses this app, it opens on a **getting started** screen:
+"Set up" shows the system password prompt (pkexec), writes the drop-in and a sudoers rule that lets your user
+`start|stop|restart` this one service without a password, then you pick a model to load. `llama-xui setup` does the same
+in a terminal, and `llama-xui setup --dry-run` only prints the plan. The development copy never shows this screen.
+
+If `llama-server` is not on the service's `PATH`, set its full path as `binary` in `~/.config/llama-xui/launch-config.json`,
+for example `["/opt/llama.cpp/llama-server"]`.
+
+## Switch over from the old folder
+
+Only for people who ran the earlier `llm-server-xui` scripts from a folder; new users can skip this and "Roll back".
+
+1. Install the package (above).
+2. Open the app and press **Set up**, or run `llama-xui setup` in a terminal, which does the same: it shows exactly what it will change and asks to continue. It copies your settings, then asks
+   for your password (sudo, or `--use pkexec`) to: point the `llama-server` drop-in at `/usr/bin/llama-xui service-run`,
+   make sure the sudoers rule for passwordless `start|stop|restart llama-server` exists (validated with `visudo`),
+   and `daemon-reload`. It does **not** restart the server; `--dry-run` only prints the plan.
+3. Apply it when convenient: **Restart** in the app (or tray), or reboot. Check with
+   `systemctl cat llama-server` — `ExecStart` should be `/usr/bin/llama-xui service-run`.
+4. Optional cleanup, yours to do: remove the old launcher `~/.local/share/applications/llama-server-xui.desktop`
+   so the grid has one "Llama Server". The old folder can then be kept as a backup or removed.
+
+## Roll back
+
+```bash
+llama-xui setup --undo      # restores the previous drop-in (saved as xui.conf.pre-llama-xui) and removes /etc/sudoers.d/llama-xui
+```
+
+then Restart (or `sudo systemctl restart llama-server`). The service uses `run-llama.sh` in the old folder again,
+with the old folder's own `config.json`, `launch.args` etc., which were never modified. Changes made in the new app
+afterwards are not in the old folder. (The old `/etc/sudoers.d/llama-ctl`, if present, is never touched.)
+
+## Uninstall
+
+```bash
+llama-xui setup --undo            # first: the package refuses to be removed while a drop-in uses it
+sudo apt remove llama-xui
+```
+
+Your settings (`~/.config/llama-xui`), state (`~/.local/state/llama-xui`) and, if you ticked it, the autostart file
+`~/.config/autostart/dev.llamaxui.LlamaServer.desktop` are left alone; delete them if you want them gone.
+
+## Command line
+
+```
+llama-xui [--hidden]               open the app (--hidden: start in the tray)
+llama-xui setup [--undo] [--dry-run] [--from DIR] [--use sudo|pkexec]
+llama-xui ctl start|stop|restart|status
+llama-xui service-run              systemd entry point; refuses to run outside the service
+```
+
+## License
+
+[MIT](LICENSE), except the third-party parts below.
+
+- App icon (`llama_xui/static/favicon.svg`): "AI" by Adrien Coquet from [Noun Project](https://thenounproject.com/),
+  licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); recoloured with a blue-teal gradient.
+- `.claude/skills/polish-ui`: adapted from two MIT-licensed skills, see its
+  [NOTICE](.claude/skills/polish-ui/NOTICE.md).
+
+This project is not affiliated with llama.cpp or Hugging Face.

@@ -1,0 +1,20 @@
+{
+  "binary": ["llama-server"],
+  "default_hf": "unsloth/gemma-3-4b-it-GGUF:Q4_K_M",
+  "defaults": {
+    "device": "",
+    "ngl": 99,
+    "ctx": 8192,
+    "fa": "auto",
+    "ctk": "f16",
+    "ctv": "f16",
+    "batch": 2048,
+    "ubatch": 512,
+    "parallel": 1,
+    "cache_reuse": 0,
+    "host": "127.0.0.1",
+    "port": 8080,
+    "extra": ""
+  },
+  "models": {}
+}
