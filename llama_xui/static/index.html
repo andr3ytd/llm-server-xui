@@ -906,7 +906,7 @@ function dlPaint(ds) {
   const html = ds.map(d => {
     const run = d.state === 'running', done = d.state === 'done', of = mb(d.done) + ' / ' + mb(d.total), why = [d.error, d.blocked].filter(Boolean).join(' ');
     const info = done || d.blocked ? mb(d.total) : d.checking ? 'Checking the file…' : of + (run ? d.speed ? ' · ' + (d.speed / 1048576).toFixed(1) + ' MB/s' : '' : ' · ' + Math.floor(100 * d.done / (d.total || 1)) + '%');
-    const btns = run ? `<button data-pause="${d.id}">Pause</button>` : done ? `<button data-hide="${d.id}">Dismiss</button>`
+    const btns = run ? `<button data-pause="${d.id}" ${d.pausing ? 'disabled' : ''}>${d.pausing ? 'Pausing…' : 'Pause'}</button>` : done ? `<button data-hide="${d.id}">Dismiss</button>`
       : d.blocked ? `<button data-discard="${d.id}">Dismiss</button>`
       : `<button class="go" data-resume="${d.id}">Resume</button><button data-discard="${d.id}" data-size="${d.done ? mb(d.done) : ''}" data-name="${esc(d.name)}">Discard</button>`;
     return `<div class="dl"><div class="dlh"><span class="dln">${esc(d.repo)} / ${esc(d.name)}${DLTAG[d.state] || ''}</span><span class="mute dli">${info}</span><span class="lcbar">${btns}</span></div>` +
@@ -942,9 +942,13 @@ $('hf').onclick = async e => {
     const r = await hfPost('/api/hf/discard', { id: +d.discard }); if (!r.ok) toast(r.message || r.error);
   } else if (d.dl || d.resume || d.pause) {
     b.disabled = true;
-    if (d.pause) await hfPost('/api/hf/pause', { id: +d.pause });
-    else await dlGo(d.dl ? '/api/hf/download' : '/api/hf/resume', d.dl ? { repo: hfRepo, path: d.dl } : { id: +d.resume });
-    b.disabled = false;
+    if (d.pause) {
+      const r = await hfPost('/api/hf/pause', { id: +d.pause });
+      if (!r.ok) { b.disabled = false; toast(r.message || r.error); }
+    } else {
+      await dlGo(d.dl ? '/api/hf/download' : '/api/hf/resume', d.dl ? { repo: hfRepo, path: d.dl } : { id: +d.resume });
+      b.disabled = false;
+    }
   } else return;
   pollDl();
 };

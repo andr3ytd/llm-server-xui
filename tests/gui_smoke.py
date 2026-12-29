@@ -3,12 +3,24 @@
 Runs the real App with a FAKE tray indicator, so the hide-to-tray / reopen / quit logic and the web view policies
 can be exercised on a machine that has no AyatanaAppIndicator typelib. It never starts or stops llama-server.
 
-    LLAMA_XUI_DEV=1 LLAMA_XUI_APP_ID=dev.llamaxui.Smoke LLAMA_XUI_PORT=27186 \
-    LLAMA_XUI_CONFIG_DIR=/tmp/x/c LLAMA_XUI_STATE_DIR=/tmp/x/s PYTHONPATH=. python3 tests/gui_smoke.py
+    make smoke
+
+Do not wrap it in dbus-run-session on a desktop, as CI does in its containers: see private_bus_on_desktop().
 """
 import json
 import os
 import sys
+
+
+def private_bus_on_desktop():
+    """A private session bus starts a second accessibility service, which wants the socket that the desktop's own one uses.
+    It can abort, which Ubuntu reports as an internal error, and the test can crash with it."""
+    run, bus = os.environ.get("XDG_RUNTIME_DIR", ""), os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
+    return bool(run and bus) and run not in bus and os.path.exists(os.path.join(run, "at-spi", "bus"))
+
+
+if private_bus_on_desktop():
+    sys.exit("Do not run this under dbus-run-session on a desktop. Use: make smoke")
 
 from llama_xui import app as A, backend  # noqa: E402  (selects GTK 3 before anything imports Gtk)
 from gi.repository import GLib, Gtk  # noqa: E402
@@ -128,7 +140,7 @@ def s_folder_tips():
     def checked(v):
         check("folder heading tooltips open below the buttons", v == [["Copy path", True], ["Open in Files", True]], v)
         app.webview.run_javascript("document.querySelector('[data-cfg]').click()", None, None)
-    js("[...document.querySelectorAll('.grp h2 .ib')].map(b => { const s = getComputedStyle(b, '::after'); return [b.dataset.tip, s.top !== 'auto']; })", checked)
+    js("[...document.querySelectorAll('.grp h2 .ib')].map(b => { const s = getComputedStyle(b, '::after'); return [b.dataset.tip, parseFloat(s.top) >= b.getBoundingClientRect().height]; })", checked)
 
 
 def s_configure_reset():

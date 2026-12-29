@@ -3,6 +3,7 @@
 Runs inside the GTK app process (see app.py) or standalone through the legacy xui.py shim."""
 import glob
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -781,6 +782,7 @@ def get_models():
 
 # ---------- Hugging Face: search + download into the model folder ----------
 HF = "https://huggingface.co"
+DL_TIMEOUT = 30
 HF_REPO = re.compile(r"(?!\.)[\w.-]+/(?!\.)[\w.-]+")
 SHARD = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$", re.I)
 DOWNLOADS, DL_LOCK, DL_SEQ = {}, threading.Lock(), [0]
@@ -867,6 +869,10 @@ DL_SAVED = ("repo", "name", "paths", "sizes", "hashes", "total", "root")
 
 
 class DlPaused(Exception):
+    pass
+
+
+class DlNetwork(Exception):
     pass
 
 
@@ -1051,6 +1057,14 @@ def dl_check(rec, part, want):
         raise OSError("The downloaded file was damaged and has been removed. Resume downloads it again.")
 
 
+def dl_network(fn, *args, **kwargs):
+    """Keep local file errors distinct from connection errors; Pause only hides the latter."""
+    try:
+        return fn(*args, **kwargs)
+    except (OSError, http.client.HTTPException) as e:
+        raise DlNetwork(str(e)) from e
+
+
 def dl_fetch(rec, path, base_done):
     """Download one file into .part, going on from what is there, and rename it when it is whole."""
     dest = dl_dest(rec, path)
@@ -1066,12 +1080,12 @@ def dl_fetch(rec, path, base_done):
         hdr = {"User-Agent": "llama-xui"}
         if have:
             hdr["Range"] = "bytes=%d-" % have
-        with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=30) as r:
+        with dl_network(urllib.request.urlopen, urllib.request.Request(url, headers=hdr), timeout=DL_TIMEOUT) as r:
             if have and r.status != 206:
                 have, resumed = 0, False  # server ignored Range: restart this file
             last_t, last_b = time.time(), base_done + have
             with open(part, "ab" if have else "wb") as f:
-                while chunk := r.read(1 << 20):
+                while chunk := dl_network(r.read, 1 << 20):
                     f.write(chunk)
                     have += len(chunk)
                     rec["done"] = base_done + have
@@ -1100,6 +1114,9 @@ def dl_run(rec):
             rec["done"] = base_done
     except DlPaused:
         state = "paused"
+    except (DlNetwork, urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
+        state = "paused" if rec["cancel"] else "error"
+        error = "" if state == "paused" else str(e)
     except Exception as e:
         state, error = "error", str(e)
     with DL_LOCK:       # last, when the file is closed: from here on it can be resumed or discarded
@@ -1111,6 +1128,8 @@ def dl_list():
     out = []
     for d in list(DOWNLOADS.values()):
         e = {k: d[k] for k in ("id", "repo", "name", "total", "done", "speed", "state", "error", "checking")}
+        if d["state"] == "running" and d["cancel"]:
+            e["pausing"] = True
         if d["state"] in ("paused", "error"):
             e["blocked"] = dl_blocked(d)
             e["done"] = sum(dl_have(d, p)[0] for p in d["paths"])

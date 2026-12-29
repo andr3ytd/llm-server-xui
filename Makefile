@@ -1,4 +1,4 @@
-# Llama Server desktop app.  make run | test | shots | deb | rpm | arch | install | clean
+# Llama Server desktop app.  make run | test | smoke | shots | deb | rpm | arch | install | clean
 VERSION := $(shell sed -n 's/^__version__ = "\(.*\)"/\1/p' llama_xui/__init__.py)
 APP_ID  := dev.llamaxui.LlamaServer
 PKG     := llama-xui
@@ -10,7 +10,7 @@ LIB     := $(DESTDIR)/usr/lib/llama-xui
 # How this copy is installed: deb, rpm, arch or source. The app reads it to know how it can be updated.
 PKGTYPE := source
 
-.PHONY: run test shots install uninstall deb rpm arch tarball clean lint-desktop screenshot version notes
+.PHONY: run test smoke shots install uninstall deb rpm arch tarball clean lint-desktop screenshot version notes
 
 # Development copy: own app id, port and config/state dirs (./.dev), so it runs beside the installed app.
 # It does NOT write the live service's files, but its Start/Restart/Stop buttons control the REAL llama-server.
@@ -23,6 +23,14 @@ run:
 
 test:
 	python3 -m unittest discover -s tests -t . -v
+
+# Drives the real window, with service control faked. Needs a display. Settings go in a new folder in /tmp and the port
+# and app id are its own, so several can run at once.
+smoke:
+	d=$$(mktemp -d /tmp/llama-xui-smoke.XXXXXX) && \
+	port=$$(python3 -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])") && \
+	LLAMA_XUI_DEV=1 LLAMA_XUI_APP_ID=dev.llamaxui.Smoke$$$$ LLAMA_XUI_PORT=$$port \
+	LLAMA_XUI_CONFIG_DIR=$$d/c LLAMA_XUI_STATE_DIR=$$d/s PYTHONPATH=. timeout 180 python3 -W ignore tests/gui_smoke.py
 
 # Screenshots of every tab from WebKitGTK, with the service faked. Output: build/shots/
 shots:

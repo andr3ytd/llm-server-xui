@@ -124,6 +124,7 @@ journal, and GPU stats come from amdgpu sysfs (no rocm-smi).
 ```bash
 make run     # development copy: app id dev.llamaxui.LlamaServer.Dev, port 27185, data in ./.dev
 make test    # unittest suite (stdlib only)
+make smoke   # drives the real window, service control faked (needs a display)
 make shots   # screenshots of every page from the app's engine, service faked (build/shots/)
 make deb     # dist/llama-xui_<version>_all.deb
 make rpm     # dist/llama-xui-<version>-1.noarch.rpm  (needs rpm-build)
@@ -136,7 +137,7 @@ make arch    # dist/llama-xui-<version>-1-any.pkg.tar.zst and its PKGBUILD  (nee
 service reads the installed app's. It has no desktop file, so the dock shows a generic icon, and "Start at login"
 is disabled.
 
-`tests/gui_smoke.py` is a manual window test (needs a display; uses a fake tray): see its docstring.
+`make smoke` runs `tests/gui_smoke.py`, a window test with a fake tray. It is not part of `make test`.
 
 Layout: `llama_xui/` (`paths.py` directories and migration, `svc.py` systemd control, `entry.py` the service entry
 point, `backend.py` HTTP API, `llamacpp.py` llama-server download, `app.py` GTK window and tray, `setup.py`, `updater.py`, `cli.py`), `llama_xui/static/` (page and

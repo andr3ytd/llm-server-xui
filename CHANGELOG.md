@@ -2,6 +2,13 @@
 
 Notable changes in each version. The app shows these notes before it installs an update.
 
+## 1.7.2
+
+### Fixed
+
+- Pausing a download now shows **Pausing…** immediately. If the connection stalls or times out after you pause, the
+  download is left **paused** instead of failing, and **Resume** continues it.
+
 ## 1.7.1
 
 ### Added
