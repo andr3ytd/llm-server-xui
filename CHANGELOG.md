@@ -2,7 +2,7 @@
 
 Notable changes in each version. The app shows these notes before it installs an update.
 
-## Unreleased
+## 1.7.1
 
 ### Added
 
