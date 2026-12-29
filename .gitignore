@@ -10,5 +10,6 @@ dist/
 /model.sel
 /start-idle
 /speed-history.json
+/downloads.json
 *.tmp
 .dev/

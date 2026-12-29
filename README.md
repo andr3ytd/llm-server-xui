@@ -14,7 +14,8 @@ Pick a model, load it and watch it work, without editing command lines or system
 - **Watch activity**: generation and prompt speed, context use, recent requests, events and the live log, plus VRAM,
   load, temperature and power on AMD GPUs.
 - **Find and download models**: search Hugging Face for GGUF files, see whether each should fit in memory (VRAM is
-  detected on AMD GPUs only), and resume interrupted downloads.
+  detected on AMD GPUs only), and pause or resume downloads,
+  also after closing the app.
 - **Tune each model**: context size, GPU layers, KV cache type and extra flags, with shared defaults.
 - **Connect other apps**: copy the OpenAI-compatible base URL into any chat app or coding tool.
 - **Share on your network**: one switch lets a laptop or phone at home use the model, protected by an access key.
@@ -40,6 +41,12 @@ See [Install](#install) to get started.
 - Pages, in the sidebar: **Activity** (speed, GPU, requests, events, journal), **Models** (load, Configure, delete),
   **Find models** (Hugging Face search and downloads), **Network** (sharing with other devices) and **Settings** (theme, startup, default model settings, and
   read-only details under Advanced). The app reopens on the last page.
+- The chat button next to the status opens llama-server's built-in chat page in the default browser. It shows while a model
+  is running, and not when the server was started with `--no-webui`.
+- Unfinished downloads are listed on the Find models page after the app is opened again. They stay paused until you press
+  Resume, which continues in the folder where they began and checks the finished file's SHA-256. If the file has
+  changed on Hugging Face, the app asks before starting over. Discard deletes the partial files (`*.gguf.part`). Partial
+  files from version 1.7.0 or older are not listed: press Download on the same file again to continue them.
 - If `llama-server` fails 10 times in a row, each time within 5 minutes of starting, the service is stopped instead of retrying
   forever, also when the app is closed. The app sends a notification and says why: not enough GPU memory, a port in use
   by another program, or a setting that is not accepted. Start, load or restart begins a new count, and so does a reboot.
@@ -83,7 +90,7 @@ Things to know:
 |---|---|
 | Code | `/usr/lib/llama-xui` (launcher `/usr/bin/llama-xui`) |
 | Settings: `config.json`, `launch-config.json`; the access key: `api-key` (readable by you only) | `${XDG_CONFIG_HOME:-~/.config}/llama-xui` |
-| State: `model.sel`, `launch.args`, `session`, `speed-history.json`, `webkit/` (theme etc.) | `${XDG_STATE_HOME:-~/.local/state}/llama-xui` |
+| State: `model.sel`, `launch.args`, `session`, `speed-history.json`, `downloads.json` (unfinished downloads), `webkit/` (theme etc.) | `${XDG_STATE_HOME:-~/.local/state}/llama-xui` |
 
 `config.json` has the service name, ports and model folders; `launch-config.json` the llama-server binary and
 launch defaults. Generic examples: `llama_xui/defaults/`.

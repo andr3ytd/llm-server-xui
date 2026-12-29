@@ -2,6 +2,24 @@
 
 Notable changes in each version. The app shows these notes before it installs an update.
 
+## 1.7.1
+
+### Added
+
+- **Find models** lists downloads that did not finish, also after you close and reopen the app, with how far each one got.
+  **Resume** continues from there; nothing resumes by itself. **Discard** deletes what was downloaded so far, after asking.
+- A running download can be paused. This replaces Cancel.
+- A chat button next to the server's status opens llama-server's own chat page in your browser, to try the model that is
+  running.
+- A resumed file is checked against the SHA-256 that Hugging Face publishes before it is used.
+
+### Fixed
+
+- The Copy path and Open in Files tooltips in folder headings now appear below the buttons, instead of being hidden by
+  the page header.
+- When a file changed on Hugging Face after its download was interrupted, the app no longer joins the old and new parts
+  into a broken file. It asks before starting over.
+
 ## 1.7.0
 
 ### Added

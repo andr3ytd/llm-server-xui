@@ -3,7 +3,8 @@
 Code lives in /usr/lib/llama-xui. Settings live in the config dir, state in the state dir:
 
     config dir  ${XDG_CONFIG_HOME:-~/.config}/llama-xui   config.json, launch-config.json
-    state dir   ${XDG_STATE_HOME:-~/.local/state}/llama-xui   model.sel, launch.args, session, speed-history.json, webkit/
+    state dir   ${XDG_STATE_HOME:-~/.local/state}/llama-xui   model.sel, launch.args, session, speed-history.json,
+                                                      downloads.json, webkit/
 
 The GUI and the systemd entry point must resolve the same directories, but systemd starts the service
 without a desktop session environment (no XDG_* variables). So LLAMA_XUI_CONFIG_DIR / LLAMA_XUI_STATE_DIR
@@ -41,6 +42,7 @@ class Paths:
     start_idle = property(lambda s: os.path.join(s.state_dir, "start-idle"))
     session = property(lambda s: os.path.join(s.state_dir, "session"))
     speed_file = property(lambda s: os.path.join(s.state_dir, "speed-history.json"))
+    downloads = property(lambda s: os.path.join(s.state_dir, "downloads.json"))  # unfinished ones, to resume later
     webkit_dir = property(lambda s: os.path.join(s.state_dir, "webkit"))
 
     def makedirs(self):

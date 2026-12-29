@@ -122,7 +122,13 @@ def s_configure_save():
 def s_configure_saved():
     check("model settings are saved", saved() == {MODEL: {"ctx": 4096}}, saved())
     js("[cfgDlg.open, modelGroups.textContent.includes('Customised')]", lambda v: check("dialog closes and the model is tagged", v == [False, True], v))
-    app.webview.run_javascript("document.querySelector('[data-cfg]').click()", None, None)
+
+
+def s_folder_tips():
+    def checked(v):
+        check("folder heading tooltips open below the buttons", v == [["Copy path", True], ["Open in Files", True]], v)
+        app.webview.run_javascript("document.querySelector('[data-cfg]').click()", None, None)
+    js("[...document.querySelectorAll('.grp h2 .ib')].map(b => { const s = getComputedStyle(b, '::after'); return [b.dataset.tip, s.top !== 'auto']; })", checked)
 
 
 def s_configure_reset():
@@ -174,6 +180,15 @@ def s_external():
 def s_external_check():
     check("external links go to default browser", opened == ["https://example.com/a", "https://huggingface.co/x", "https://example.org/nav"], opened)
     js("location.href", lambda v: check("view stayed on local page", v.startswith("http://127.0.0.1:%d/" % backend.GUI_PORT), v))
+
+
+def s_chat():
+    opened.clear()
+    js("(chatUrl = 'http://127.0.0.1:8080/', $('bChat').click(), 1)", lambda v: None)
+
+
+def s_chat_check():
+    check("chat page opens in the default browser", opened == ["http://127.0.0.1:8080/"], opened)
 
 
 def s_confirm():
@@ -268,6 +283,7 @@ step(300, s_configure)
 step(1200, s_configure_edit)
 step(700, s_configure_save)
 step(900, s_configure_saved)
+step(300, s_folder_tips)
 step(700, s_configure_reset)
 step(900, s_configure_reset_check)
 step(300, s_network)
@@ -277,6 +293,8 @@ step(500, s_trouble)
 step(500, s_storage)
 step(300, s_external)
 step(1500, s_external_check)
+step(300, s_chat)
+step(800, s_chat_check)
 step(300, s_confirm)
 step(1200, s_confirm_check)
 step(300, s_hide)

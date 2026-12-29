@@ -79,6 +79,15 @@ class BuildArgs(TmpCase):
         self.assertFalse(os.path.exists(self.paths.launch_args))
 
 
+class ChatPage(TmpCase):
+    def test_address(self):
+        run = ["llama", "server", "--port", "8081"]
+        self.assertEqual(backend.endpoints(run, 8081, None)["chat"], "http://127.0.0.1:8081/")
+        self.assertEqual(backend.chat_url(run + ["--api-prefix", "/llm"], 8081), "http://127.0.0.1:8081/llm/")
+        for flag in ("--no-webui", "--no-ui"):              # started without the page: nothing to open
+            self.assertIsNone(backend.chat_url(run + [flag], 8081))
+
+
 class PairArgs(unittest.TestCase):
     def test_pairs(self):
         self.assertEqual(backend.pair_args(["-c", "10", "--no-x", "-t", "-1", "pos"]),

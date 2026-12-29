@@ -142,7 +142,7 @@ if a.only == "readme":   # docs/screenshot.webp: sample data only, nothing from 
               "slots": [{"is_processing": False, "n_ctx": 32768}], "requests": reqs, "selected": {"kind": "file", "value": demo},
               "gpus": [{"card": "card1", "vram_total": 16 << 30, "vram_used": int(5.2 * (1 << 30)), "gtt_used": 0, "busy": 12, "temp": 46.0,
                         "power": 38.0, "power_cap": 220.0, "sclk": 940.0}],
-              "endpoints": {"local": "http://127.0.0.1:8080/v1", "lan": None, "model": "gemma-3-4b-it-Q4_K_M", "api_key": False},
+              "endpoints": {"chat": "http://127.0.0.1:8080/", "local": "http://127.0.0.1:8080/v1", "lan": None, "model": "gemma-3-4b-it-Q4_K_M", "api_key": False},
               "dev": False, "version": backend.__version__, "update": None, "release": None}
     backend.get_status = lambda: status
     backend.get_models = lambda: {"groups": [{"files": [{"path": demo, "name": os.path.basename(demo), "size": 2489757856, "mmproj": False}]}], "loaded_path": demo}
@@ -155,6 +155,20 @@ if a.only.startswith("fresh"):   # a computer with neither a service nor llama-s
              ("fresh-later", "$('gsAnyway').click()"), ("fresh-start", "bStart.click()"),
              ("fresh-progress", "$('gsGo').click()")]
     setup.provide_binary = lambda _p, _s, progress: (progress(42), time.sleep(60))
+if a.only.startswith("chat"):   # the chat button next to the status, with its tip
+    chat_status = backend.get_status
+    backend.get_status = lambda: (lambda s: {**s, "state": "running", "endpoints": {**s["endpoints"], "chat": "http://127.0.0.1:8080/", "api_key": True}})(chat_status())
+    STEPS = [("chat-" + t, "document.documentElement.dataset.theme='%s'; go('activity'); setTimeout(() => { $('bChat').focus() }, 900)" % t) for t in ("light", "dark")]
+if a.only.startswith("downloads"):   # unfinished downloads, one of each kind
+    def dl(i, name, total, done, state, **more):
+        return {"id": i, "repo": "example-org/" + name.split("-Q")[0] + "-GGUF", "name": name, "total": int(total * (1 << 30)), "done": int(done * (1 << 30)),
+                "speed": 0, "state": state, "error": "", "checking": False, "blocked": "", **more}
+    backend.dl_list = lambda: [
+        dl(1, "old-model-7b-Q4_K_M.gguf", 4.1, 0, "paused", blocked="It is in /mnt/old/models, which is no longer one of your model folders."),
+        dl(2, "coder-14b-Q5_K_M.gguf", 9.8, 6.4, "error", error="The connection ended early."),
+        dl(3, "big-model-120b-Q4_K_M (3 parts)", 62.5, 21.3, "paused"), dl(4, "gemma-3-4b-it-Q4_K_M.gguf", 2.32, 1.1, "paused"),
+        dl(5, "small-1b-Q8_0.gguf", 1.2, .5, "running", speed=48 << 20)]
+    STEPS = [("downloads-" + t, "document.documentElement.dataset.theme='%s'; go('find')" % t) for t in ("light", "dark")]
 STEPS = [s for s in STEPS if re.search(a.only, s[0])]
 keep = []
 unit_idle, real_status = [False], backend.get_status
