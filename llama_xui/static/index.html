@@ -99,12 +99,20 @@
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --tab-on:color-mix(in oklch,var(--input) 100%,transparent); --tab-shadow:none; } }
   :root[data-theme=dark] { --tab-on:color-mix(in oklch,var(--input) 100%,transparent); --tab-shadow:none; }
   /* settings: label and note on the left, control on the right */
-  .set { display:flex; align-items:center; justify-content:space-between; gap:8px 24px; padding:14px 0; border-top:1px solid var(--line); } .set:first-of-type { border-top:0; padding-top:4px; } .set:last-child { padding-bottom:0; }
+  .set { display:flex; align-items:center; justify-content:space-between; gap:8px 24px; padding:14px 0; border-top:1px solid var(--line); } .set:first-of-type { border-top:0; padding-top:4px; } .set:last-child, .set:has(+ [hidden]:last-child) { padding-bottom:0; }
+  .set + .set:first-of-type { border-top:1px solid var(--line); padding-top:14px; }  /* a label row followed by a div row */
   .set b { display:block; font-weight:500; } .set .mute { font-size:13px; text-wrap:pretty; }
   label.set { cursor:pointer; } label.set:has(:disabled) { cursor:default; }
   .sw { appearance:none; -webkit-appearance:none; flex:none; width:40px; height:24px; margin:0; border-radius:9999px; background:color-mix(in oklch,var(--ink) 24%,transparent); position:relative; cursor:pointer; transition:background-color .15s; }
   .sw::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s; }
   .sw:checked { background:var(--primary); } .sw:checked::after { transform:translateX(16px); } .sw:disabled { opacity:.5; cursor:default; }
+  /* the server keeps failing */
+  #tr { margin-bottom:16px; border:1px solid color-mix(in oklch,var(--bad) 45%,transparent); } #tr[hidden], #tr [hidden] { display:none; }
+  #tr h3 { text-transform:none; letter-spacing:0; font-size:16px; font-weight:600; color:var(--ink); } #tr p { margin:0 0 8px; text-wrap:pretty; overflow-wrap:anywhere; } #tr .lcbar { margin-top:14px; }
+  /* network page */
+  #ntOn > .card { margin-bottom:16px; } #t-network h4 { margin:20px 0 4px; font-size:14px; font-weight:600; } #t-network [hidden] { display:none; } .tips { margin:8px 0 0; padding-left:18px; } .tips li { margin:6px 0; } td.k { width:190px; color:var(--mute); }
+  #keyVal { display:block; margin-top:2px; font-size:14px; } .set .lcbar { flex:none; }
+  @media (max-width:680px) { #keyRow { flex-wrap:wrap; } }
   /* folding panels */
   details.fold > summary { display:flex; align-items:center; gap:8px; min-height:36px; cursor:pointer; list-style:none; } details.fold > summary::-webkit-details-marker { display:none; }
   details.fold > summary::before { content:""; width:12px; height:12px; flex:none; background:var(--chev) center/12px no-repeat; transform:rotate(-90deg); transition:transform .15s; } details.fold[open] > summary::before { transform:none; }
@@ -226,6 +234,7 @@
     <button data-t="activity" title="Activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="t">Activity</span></button>
     <button data-t="models" title="Models"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span class="t">Models</span></button>
     <button data-t="find" title="Find models"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="t">Find models</span><span class="n" id="dlCount"></span></button>
+    <button data-t="network" title="Network"><svg viewBox="0 0 24 24"><path d="M2.5 9.5a14 14 0 0 1 19 0M5.5 13a9.5 9.5 0 0 1 13 0M8.7 16.3a5 5 0 0 1 6.6 0M12 19.7h.01"/></svg><span class="t">Network</span></button>
     <button data-t="settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg><span class="t">Settings</span></button>
   </nav>
 </aside>
@@ -240,6 +249,9 @@
     <button id="bStop" class="stop">Stop</button>
   </header>
   <div class="card" id="dev" style="display:none;margin-bottom:16px"><b>Development copy.</b> The server buttons here control the <b>real</b> llama-server service, not a test instance. Model and launch settings are this copy's own; the service reads the installed app's.</div>
+  <div class="card" id="tr" role="alert" hidden><h3 id="trTitle"></h3><p id="trText"></p><p class="mute" id="trNote"></p>
+    <div class="lcbar"><button class="go" id="trRetry">Try again</button><button id="trPort">Use another port</button><button id="trCfg">Model settings</button><button id="trStop">Stop trying</button><button id="trHide">Dismiss</button></div></div>
+
   <section id="t-activity">
     <div class="card"><h3>OpenAI-compatible API <span class="mute" style="text-transform:none;letter-spacing:0">· paste into your chat app as the base URL</span></h3>
       <table><tbody id="eps"></tbody></table><div class="mute" id="epNote"></div></div>
@@ -279,6 +291,34 @@
       <div id="hfDl"></div><div id="hfRes" class="gap"></div>
       <dialog id="hfDlg" autofocus><div class="row" style="align-items:center"><h3 id="hfTitle" style="margin:0"></h3><span><a id="hfLink" target="_blank" rel="noopener noreferrer" style="margin-right:12px">Open on Hugging Face ↗</a><button id="hfClose">Close</button></span></div>
         <div class="mute gap" id="hfMachine"></div><div id="hfFiles" class="gap"></div><div class="mute gap" id="hfNote"></div></dialog>
+    </div>
+  </section>
+
+  <section id="t-network" class="hide">
+    <div class="card"><h3>Local network</h3>
+      <label class="set"><span><b>Share on my network</b><span class="mute">Lets other devices at home, like a laptop, use the model running on this computer.</span></span><input type="checkbox" role="switch" class="sw" id="swShare"></label>
+      <div class="set" id="ntState"><div><b id="ntTitle"></b><span class="mute" id="ntNote" role="status"></span></div><button class="go" id="ntApply">Restart to apply</button></div></div>
+    <div id="ntOn">
+      <div class="card"><h3>Access key</h3>
+        <label class="set"><span><b>Require an access key</b><span class="mute" id="keyNote"></span></span><input type="checkbox" role="switch" class="sw" id="swKey"></label>
+        <div class="set" id="keyRow"><div><b>Your key</b><span class="mono" id="keyVal"></span></div>
+          <div class="lcbar"><button id="keyShow" aria-pressed="false">Show</button><button id="keyCopy">Copy</button><button id="keyNew">Replace…</button></div></div></div>
+      <div class="card"><h3>Connect a device</h3>
+        <div class="mute">The device has to be on the same network as this computer, and this computer has to be awake.</div>
+        <h4>In a browser</h4>
+        <div class="mute" id="ntWeb"></div>
+        <table><tbody id="ntUrls"></tbody></table>
+        <h4>In a chat app or coding tool</h4>
+        <div class="mute">Choose an "OpenAI-compatible" connection and fill in:</div>
+        <table><tbody id="ntApi"></tbody></table></div>
+      <div class="card" id="fwCard"><h3>Firewall</h3>
+        <div class="set"><div><b id="fwTitle"></b><span class="mute" id="fwNote" role="status"></span></div><button id="fwGo"></button></div></div>
+      <details class="card fold"><summary><h3>If a device cannot connect</h3></summary>
+        <ul class="tips"><li>Try the address with numbers instead of the one ending in <span class="mono">.local</span>. Some devices do not understand that name.</li>
+          <li>Check that both devices are on the same network. Guest Wi-Fi usually keeps devices apart.</li>
+          <li>Check that the server is running here, and that this computer has not gone to sleep.</li>
+          <li id="tipFw">If you use a firewall, let the port in from your own network.</li></ul></details>
+      <div class="mute" id="ntSafe">Only share on a network you trust. Traffic is not encrypted, so do not use this on public Wi-Fi. Other devices can chat with the model; they cannot change or delete anything in this app.</div>
     </div>
   </section>
 
@@ -334,7 +374,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display
 async function api(path, opts) { const r = await fetch(path, opts); return r.json(); }
 
 // ---------- Pages ----------
-const PAGES = { activity: 'Activity', models: 'Models', find: 'Find models', settings: 'Settings' };
+const PAGES = { activity: 'Activity', models: 'Models', find: 'Find models', network: 'Network', settings: 'Settings' };
 function go(t) {
   if (!PAGES[t]) t = 'activity';
   tab = t; $('pageTitle').textContent = PAGES[t];
@@ -345,6 +385,7 @@ function go(t) {
   if (t === 'activity') { loadEvents(true); loadLogs(); }
   if (t === 'models') loadModels();
   if (t === 'find') pollDl();
+  if (t === 'network') loadNet(true);
   if (t === 'settings') { loadSettings(); loadDefaults(); loadAdvanced(); }
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.t); };
@@ -511,9 +552,11 @@ async function refresh() {
   $('reqs').innerHTML = rq.slice(-8).reverse().map(r => `<tr><td>${ago(r.ts)}</td><td class="r">${num(r.prompt_tokens)}</td><td class="r">${r.prompt_tps?.toFixed(0) ?? '–'}</td><td class="r">${num(r.gen_tokens)}</td><td class="r">${r.gen_tps?.toFixed(1) ?? '–'}</td><td class="r">${num(r.total_tokens)}</td></tr>`).join('') || '<tr><td colspan="6" class="mute">No requests yet</td></tr>';
   spark(rq.map(r => r.gen_tps || 0));
 
+  paintTrouble(s.trouble);
+  ntModel = s.endpoints.model || '';
   const ep = s.endpoints, rows = [['Base URL (this machine)', ep.local], ['Base URL (network)', ep.lan], ['Model name', ep.model]].filter(r => r[1]);
   $('eps').innerHTML = rows.map(r => `<tr><td class="mute" style="width:190px">${r[0]}</td><td class="mono">${esc(r[1])}</td><td class="cp"><button class="ib" data-tip="Copy" aria-label="Copy ${r[0]}" data-v="${esc(r[1])}">${ICON_COPY}</button></td></tr>`).join('');
-  $('epNote').textContent = ep.api_key ? 'This server requires an API key (--api-key).' : 'No API key is required; use any placeholder value if the app asks for one.';
+  $('epNote').textContent = ep.api_key ? 'This server requires an access key. You can copy it on the Network page.' : 'No API key is required; use any placeholder value if the app asks for one.';
   const g = s.gpus[0];
   if (g) {
     $('vUsed').textContent = gb(g.vram_used); $('vTot').textContent = gb(g.vram_total);
@@ -575,6 +618,84 @@ $('cfgDlg').addEventListener('mousedown', e => { const b = $('cfgDlg').getBoundi
 $('cfReset').onclick = () => { $('cfForm').querySelectorAll('[data-k]').forEach(el => el.value = ''); $('cfForm').oninput(); };
 $('cfSave').onclick = async () => { if (await cf.save()) { $('cfgDlg').close(); if (tab === 'models') loadModels(); } };
 $('cfSaveLoad').onclick = async () => { const path = cf.scope; if (!cf.dirty() || await cf.save()) { $('cfgDlg').close(); if (tab === 'models') loadModels(); requestLoad(path); } };
+
+// ---------- The server keeps failing ----------
+function paintTrouble(t) {
+  $('tr').hidden = !t; if (!t) return;
+  $('trTitle').textContent = t.title; $('trText').textContent = t.text; $('trNote').textContent = t.note;
+  $('trRetry').hidden = $('trHide').hidden = !t.stopped; $('trStop').hidden = t.stopped;
+  $('trPort').hidden = t.why !== 'port'; $('trCfg').hidden = t.why === 'port' || t.why === 'ram' || !modelSel.value;
+}
+$('trRetry').onclick = () => ctl('start');
+$('trStop').onclick = async () => { const r = await post('/api/service/stop', {}); toast(r.ok ? 'Stopped' : 'Failed: ' + r.message); refresh(); };
+$('trCfg').onclick = () => configure(modelSel.value);
+$('trHide').onclick = async () => { await post('/api/trouble', { do: 'dismiss' }); refresh(); };
+$('trPort').onclick = async () => {
+  if (!confirm('Use another port?\n\nThe address of the model server changes, so apps and devices that connect to it need the new one.')) return;
+  const r = await post('/api/trouble', { do: 'port' }); toast(r.message); refresh();
+};
+
+// ---------- Network: share the model server with other devices ----------
+let NT = null, ntKey = '', ntShown = false, ntBusy = false, ntModel = '';
+const setHtml = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };  // leave it alone while nothing changed, so a click is never lost
+const copyRow = (k, v, label) => `<tr>${k ? `<td class="k">${k}</td>` : ''}<td class="mono">${esc(label || v)}</td><td class="cp"><button class="ib" data-tip="Copy" aria-label="Copy ${k || esc(v)}" data-v="${esc(v)}">${ICON_COPY}</button></td></tr>`;
+function paintNet() {
+  const n = NT, needsKey = n.key || n.own_key, url = n.urls[0];
+  $('swShare').checked = n.share; $('swShare').disabled = ntBusy; $('ntOn').hidden = !n.share;
+  $('ntState').hidden = !n.share && !n.pending; $('ntApply').hidden = !n.pending || ntBusy;
+  const [title, note] = ntBusy ? ['Applying…', 'The server is restarting. A model can take a moment to load.']
+    : n.pending ? ['Restart needed', n.share === n.live ? 'The server is still using the previous settings.' : n.share ? 'The server is not shared yet.' : 'The server can still be reached from your network.']
+    : !n.running ? ['Ready', 'Other devices can connect once you start the server.']
+    : !url ? ['No network found', 'This computer does not seem to be connected to a network.']
+    : state === 'idle' ? ['No model loaded', 'Devices can connect, but they can only chat after you load a model here.']
+    : [n.live_key ? 'Shared' : 'Shared without a key', n.live_key ? 'Devices on your network can connect with the access key.' : 'Any device on your network can connect.'];
+  $('ntTitle').textContent = title; $('ntNote').textContent = note;
+  $('swKey').checked = needsKey; $('swKey').disabled = ntBusy || n.own_key; $('keyRow').hidden = !n.key || n.own_key;
+  $('keyNote').textContent = n.own_key ? 'Set by hand in the extra arguments, so it cannot be changed here.'
+    : n.key ? 'Devices have to enter this key to use the model. Apps on this computer need it too while sharing is on.' : 'Off: anyone on your network can use the model, without asking. Turning this on is recommended.';
+  $('keyVal').textContent = ntShown ? ntKey : '•••••-•••••-•••••-•••••'; $('keyShow').textContent = ntShown ? 'Hide' : 'Show'; $('keyShow').setAttribute('aria-pressed', ntShown);
+  $('ntWeb').textContent = 'Open one of these addresses to chat, with nothing to install.' + (needsKey ? ' The first time it says "Access denied": choose Enter API Key and paste your access key.' : '');
+  setHtml($('ntUrls'), n.urls.map(u => copyRow('', u)).join(''));
+  setHtml($('ntApi'), (url ? copyRow('Base URL', n.urls[n.urls.length > 1 && url.includes('.local') ? 1 : 0] + '/v1') : '')
+    + (n.key && !n.own_key ? copyRow('API key', ntKey, ntShown ? ntKey : 'your access key') : needsKey ? '' : copyRow('API key', 'none', 'none (type anything if the app insists)'))
+    + (ntModel ? copyRow('Model name', ntModel) : ''));
+  const f = n.firewall, open = f.state === 'open'; $('fwCard').hidden = !f.tool && !n.public; $('tipFw').hidden = !!f.tool;
+  $('fwGo').hidden = n.public && !f.ours || open && !f.ours; $('fwGo').disabled = ntBusy; $('fwGo').textContent = open && f.ours ? 'Close port' : 'Open port…';
+  $('fwTitle').textContent = n.public ? 'This computer is directly on the internet' : open ? 'Port ' + n.port + ' is open' : f.state === 'closed' ? 'The firewall blocks other devices' : 'The firewall may block other devices';
+  $('fwNote').textContent = n.public ? 'Its address is public, so people outside your home may be able to reach the server. Keep the access key on, or turn sharing off.'
+    : open ? 'Devices on your network can get through the firewall.' : 'Opens port ' + n.port + ' to your own network only. Your system asks for your password.';
+}
+async function loadNet(fresh) {
+  if (ntBusy) return;
+  const n = await api('/api/network'); if (ntBusy || n.error) return;
+  if (n.key && (fresh || !ntKey || !NT)) ntKey = (await post('/api/network/key', {})).key || '';
+  if (fresh) ntShown = false;
+  NT = n; paintNet();
+}
+async function netSet(change, ask) {   // change a setting; a running server is restarted, after asking
+  const up = NT.running;
+  if ((ask || up) && !confirm([ask, up && 'The model server restarts to apply this. Anything using it is disconnected for a moment.'].filter(Boolean).join('\n\n'))) return paintNet();
+  ntBusy = true; paintNet();
+  try {
+    let r = await post('/api/network', change);
+    if (r.ok && up) r = await post('/api/network/apply', {});
+    if (!r.ok) toast(r.message);
+    else if (change.share === false && NT.firewall.ours) { r = await post('/api/network/firewall', { open: false }); if (r.message) toast(r.message); }
+  } catch (e) { toast('The app did not respond.'); }
+  ntBusy = false; await loadNet(true); refresh();
+}
+$('swShare').onchange = () => netSet({ share: $('swShare').checked });
+$('swKey').onchange = () => netSet({ key: $('swKey').checked }, $('swKey').checked ? '' : 'Turn off the access key?\n\nAnyone on your network will be able to use the model.');
+$('keyNew').onclick = () => netSet({ new_key: true }, 'Replace the access key?\n\nEvery device that uses the current key has to be given the new one.');
+$('ntApply').onclick = async () => { ntBusy = true; paintNet(); const r = await post('/api/network/apply', {}); if (!r.ok) toast(r.message); ntBusy = false; await loadNet(true); refresh(); };
+$('keyShow').onclick = () => { ntShown = !ntShown; paintNet(); };
+$('keyCopy').onclick = async () => { const b = document.createElement('i'); await copyText(ntKey, b); $('keyCopy').textContent = 'Copied'; setTimeout(() => $('keyCopy').textContent = 'Copy', 1200); };
+$('ntUrls').onclick = $('ntApi').onclick = e => { const b = e.target.closest('button'); if (b) copyText(b.dataset.v, b); };
+$('fwGo').onclick = async () => {
+  const open = NT.firewall.state !== 'open'; $('fwGo').disabled = true; $('fwNote').textContent = 'Waiting for your password…'; ntBusy = true;
+  try { const r = await post('/api/network/firewall', { open }); if (r.message) toast(r.message); } catch (e) { toast('The app did not respond.'); }
+  ntBusy = false; loadNet();
+};
 
 // ---------- Settings ----------
 const df = launchForm($('dfForm'), F => { $('dfSave').disabled = $('dfUndo').disabled = !F.dirty(); });
@@ -776,7 +897,7 @@ let dlTick = 0;
 setInterval(() => { if (!document.hidden && (tab === 'find' || ++dlTick % 3 === 0)) pollDl(); }, 1000);
 
 // ---------- Important events ----------
-const EVK = { crash: ['Problems', 'Service'], restart: ['Problems', 'Service'], start: ['Service'], stop: ['Service'], loaded: ['Service'], chat: ['Chats'] };
+const EVK = { crash: ['Problems', 'Service'], gaveup: ['Problems', 'Service'], restart: ['Problems', 'Service'], start: ['Service'], stop: ['Service'], loaded: ['Service'], chat: ['Chats'] };
 const EVC = { error: 'bad', warn: 'warn', ok: 'ok', info: '' };
 let evFilter = 'All', evJson = '';
 const evTime = iso => { const d = new Date(iso), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t; };
@@ -807,6 +928,7 @@ setInterval(() => {
   refresh();
   if (tab === 'models' && mdlKey !== state + '|' + loadedPath) loadModels();
   if (tab === 'activity') { loadLogs(); if (++evTick % 3 === 0) loadEvents(); }
+  if (tab === 'network') loadNet();
   if (tab === 'settings') loadSettings();  // the tray menu can change it too
 }, 2000);
 </script>

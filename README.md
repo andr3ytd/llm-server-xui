@@ -3,7 +3,9 @@
 A Linux desktop app for running local LLMs with `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp).
 Pick a model, load it and watch it work, without editing command lines or systemd units each time.
 
-![Activity page: API address, token speeds, context use, GPU memory and load, and recent requests](docs/screenshot.webp)
+![Activity page: a loaded model, its API address, token speeds, context use, GPU memory and load, and recent requests](docs/screenshot.webp)
+
+*Shown with sample data; speeds depend on your hardware and model.*
 
 ## Main features
 
@@ -15,6 +17,7 @@ Pick a model, load it and watch it work, without editing command lines or system
   detected on AMD GPUs only), and resume interrupted downloads.
 - **Tune each model**: context size, GPU layers, KV cache type and extra flags, with shared defaults.
 - **Connect other apps**: copy the OpenAI-compatible base URL into any chat app or coding tool.
+- **Share on your network**: one switch lets a laptop or phone at home use the model, protected by an access key.
 - **Start your way**: load the last model at boot, or start idle with no GPU memory used.
 - **Stay up to date**: the app tells you about new versions, shows what changed and installs them for you.
 - **Small and local**: Python 3, GTK 3 and WebKit2GTK from your distribution, with no pip or npm packages. The dashboard
@@ -35,8 +38,11 @@ See [Install](#install) to get started.
   The development copy (`make run`) does not stop the server on quit (its menu says so);
   `LLAMA_XUI_STOP_ON_QUIT=0|1` overrides either way.
 - Pages, in the sidebar: **Activity** (speed, GPU, requests, events, journal), **Models** (load, Configure, delete),
-  **Find models** (Hugging Face search and downloads) and **Settings** (theme, startup, default model settings, and
+  **Find models** (Hugging Face search and downloads), **Network** (sharing with other devices) and **Settings** (theme, startup, default model settings, and
   read-only details under Advanced). The app reopens on the last page.
+- If `llama-server` fails 10 times in a row, each time within 5 minutes of starting, the service is stopped instead of retrying
+  forever, also when the app is closed. The app sends a notification and says why: not enough GPU memory, a port in use
+  by another program, or a setting that is not accepted. Start, load or restart begins a new count, and so does a reboot.
 - Updates: the installed app asks GitHub once a day whether there is a newer [release](https://github.com/andr3ytd/llm-server-xui/releases)
   (Settings, Updates; can be turned off). It shows the notes of every version you missed. **Update** downloads the
   package, checks it against the SHA-256 that GitHub publishes, asks for your password, installs it with apt or
@@ -51,12 +57,32 @@ See [Install](#install) to get started.
   taken the app says so and exits. Requests are checked for a loopback `Host` header and POSTs need `X-XUI: 1`.
   Model-folder path checks guard delete, open-folder and model selection.
 
+## Use it from another device
+
+Open **Network** and turn on **Share on my network**. The page then shows:
+
+- the addresses to open in a browser on the other device, such as `http://my-pc.local:8080`. `llama-server` has its own chat
+  page there. The first time it says "Access denied": choose **Enter API Key** and paste the access key.
+- the base URL, key and model name for chat apps and coding tools.
+
+If ufw or firewalld is active, the page offers to open the port to your own network. Other firewalls are yours to set up.
+Turning sharing off makes the server local again, and removes the firewall rule the app added.
+
+Things to know:
+
+- Traffic is plain HTTP, so anyone on the same network could read it, key included. Share at home, not on public Wi-Fi.
+- Nothing here makes the server reachable from the internet. If this computer has a public address, the page warns you.
+- While sharing with a key is on, apps on this computer need the key too.
+- Load a model first. While none is loaded, other devices can connect but not chat.
+- Only the model server is shared. This app's own page stays on `127.0.0.1`.
+- The switch sets `host` in `launch-config.json` (`0.0.0.0` or `127.0.0.1`). A specific address you put there yourself is kept.
+
 ## Where things live
 
 | What | Where |
 |---|---|
 | Code | `/usr/lib/llama-xui` (launcher `/usr/bin/llama-xui`) |
-| Settings: `config.json`, `launch-config.json` | `${XDG_CONFIG_HOME:-~/.config}/llama-xui` |
+| Settings: `config.json`, `launch-config.json`; the access key: `api-key` (readable by you only) | `${XDG_CONFIG_HOME:-~/.config}/llama-xui` |
 | State: `model.sel`, `launch.args`, `session`, `speed-history.json`, `webkit/` (theme etc.) | `${XDG_STATE_HOME:-~/.local/state}/llama-xui` |
 
 `config.json` has the service name, ports and model folders; `launch-config.json` the llama-server binary and

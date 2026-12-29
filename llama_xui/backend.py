@@ -17,9 +17,9 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, startup
+from . import __version__, network, startup
 from . import paths as paths_mod
-from . import svc, updater
+from . import svc, trouble, updater
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -129,6 +129,8 @@ def load_at_open(runner=None):
     sel = read_sel()
     if CFG.get(startup.KEY) is not True or not sel or sel["kind"] != "file" or not os.path.isfile(sel["value"]):
         return None
+    if (trouble.read(P) or {}).get("stopped"):     # it was stopped because it kept failing: the user decides
+        return None
     si = service_info()
     if not si["wrapper"] or si["active"] != "inactive":
         return None
@@ -177,10 +179,11 @@ def run(cmd, timeout=10):
         return 1, str(e)
 
 
-def http_json(path, timeout=1.5, port=None):
+def http_json(path, timeout=1.5, port=None, key=None):
     url = f"http://{CFG.get('api_host', '127.0.0.1')}:{port or CFG.get('api_port', 8080)}{path}"
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key} if key else {})
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read() or b"null")
     except urllib.error.HTTPError as e:
         return e.code, None
@@ -601,17 +604,18 @@ def speed_avgs(db, real):
 
 # ---------- Important events from the journal (crashes, restarts, model loads, finished chats) ----------
 EV_GREP = ("Started |Stopped |Main process exited|Scheduled restart|OOM killer|print_timing|model loaded|run-llama: |llama-xui service-run: |"
-           "invalid argument|out of memory|HSA exception|failed to create|failed to load|SIGSEGV|SIGABRT|Killed")
+           "couldn.t bind|invalid argument|out of memory|failed to allocate|BlockAllocator|HSA exception|failed to create|failed to load|SIGSEGV|SIGABRT|Killed")
 EV_LAUNCH = ("run-llama: ", "llama-xui service-run: ")  # old and new entry point; both can be in the last 7 days
 EV_LINE = re.compile(r"^(\S+) \S+ (\S+?)(?:\[\d+\])?: (.*)$")
 EV_DONE = re.compile(r"print_timing: id\s+\d+ \| task (\d+) \|\s+total time =\s*([\d.]+) ms /\s*(\d+) tokens")
 EV_EXIT = re.compile(r"Main process exited, code=(\w+), status=(\S+)")
 EV_RESTART = re.compile(r"restart counter is at (\d+)")
-EV_ERR = [  # (priority, regex, cause shown with a crash); highest priority seen during a run wins
-    (3, re.compile(r"error: (invalid argument: \S+|.*unknown.*)"), None),
-    (2, re.compile(r"out of memory|HSA exception|failed to allocate"), "GPU out of memory (lower context, KV cache or GPU layers)"),
-    (1, re.compile(r"failed to (?:create_?context|load model)"), "failed to create context / load model"),
-    (1, re.compile(r"SIGSEGV|SIGABRT|Killed"), None),
+EV_ERR = [  # (priority, regex, cause shown with a crash, kind for trouble.py); highest priority seen during a run wins
+    (3, re.compile(r"error: (invalid argument: \S+|.*unknown.*)"), None, "arg"),
+    (3, re.compile(r"couldn.t bind HTTP server socket"), "the port is already in use by another program", "port"),
+    (2, re.compile(r"out of memory|HSA exception|failed to allocate"), "GPU out of memory (lower context, KV cache or GPU layers)", "vram"),
+    (1, re.compile(r"failed to (?:create_?context|load model)"), "failed to create context / load model", None),
+    (1, re.compile(r"SIGSEGV|SIGABRT|Killed"), None, None),
 ]
 _EV = {"at": 0, "data": None}
 
@@ -622,7 +626,7 @@ def model_name(cmd):
 
 
 def parse_events(lines):
-    ev, model, err = [], None, (0, "")
+    ev, model, err = [], None, (0, "", None)
     for ln in lines:
         m = EV_LINE.match(ln)
         if not m:
@@ -637,17 +641,20 @@ def parse_events(lines):
                 x = EV_EXIT.search(msg)
                 code, st = (x.group(1), x.group(2)) if x else ("exited", "?")
                 title = "Crashed (exit %s)" % st if code == "exited" else "Killed (%s)" % st
-                ev.append({"ts": ts, "kind": "crash", "level": "error", "title": title, "detail": err[1]})
-                err = (0, "")
+                ev.append({"ts": ts, "kind": "crash", "level": "error", "title": title, "detail": err[1], "why": err[2]})
+                err = (0, "", None)
             elif "OOM killer" in msg:
-                err = (4, "kernel OOM killer: the system ran out of RAM")  # shown as the cause of the "Killed" row that follows
+                err = (4, "kernel OOM killer: the system ran out of RAM", "ram")  # shown as the cause of the "Killed" row that follows
             elif "Scheduled restart" in msg:
                 x = EV_RESTART.search(msg)
                 ev.append({"ts": ts, "kind": "restart", "level": "warn", "title": "Auto-restart", "detail": "attempt #" + (x.group(1) if x else "?")})
             continue
+        if msg.startswith("llama-xui service-run: gave up"):
+            ev.append({"ts": ts, "kind": "gaveup", "level": "error", "title": "Stopped retrying", "detail": msg.split(": ", 1)[1]})
+            continue
         if msg.startswith(EV_LAUNCH):
             model = None if "router mode" in msg else model_name(msg)
-            err = (0, "")
+            err = (0, "", None)
             continue
         x = EV_DONE.search(msg)
         if x:
@@ -657,10 +664,10 @@ def parse_events(lines):
         elif "model loaded" in msg:
             ev.append({"ts": ts, "kind": "loaded", "level": "ok", "title": "Model ready", "detail": model or ""})
         else:
-            for pr, rx, cause in EV_ERR:
+            for pr, rx, cause, why in EV_ERR:
                 y = rx.search(msg)
                 if y and pr > err[0]:
-                    err = (pr, cause or y.group(1) if y.groups() else cause or msg[-120:])
+                    err = (pr, cause or y.group(1) if y.groups() else cause or msg[-120:], why)
                     break
     # collapse crash loops: crash, [start|restart]*, same crash ... -> one row with a count
     out, pend = [], []
@@ -702,13 +709,10 @@ def lan_ip():
 
 
 def endpoints(argv, port, props):
-    def arg(name):
-        return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else None
-    bind = arg("--host") or "127.0.0.1"
-    ip = lan_ip()
+    ip = lan_ip() if network.is_shared(network.arg(argv, "--host")) else None
     out = {"local": f"http://127.0.0.1:{port}/v1", "lan": None,
-           "model": (props or {}).get("model_alias"), "api_key": bool(arg("--api-key") or arg("--api-key-file"))}
-    if bind in ("0.0.0.0", "::") and ip:
+           "model": (props or {}).get("model_alias"), "api_key": bool(network.arg(argv, "--api-key") or network.arg(argv, "--api-key-file"))}
+    if ip:
         out["lan"] = f"http://{ip}:{port}/v1"
     return out
 
@@ -724,11 +728,12 @@ def get_status():
         code, _ = http_json("/health", port=port)
         st["state"] = "loading" if code != 200 else "idle" if is_idle(argv) else "running"
         if st["state"] == "running":  # an idle server has no model to describe, and answers /slots with an error
-            _, props = http_json("/props", timeout=3, port=port)
+            key = running_key(si["pid"], argv)
+            _, props = http_json("/props", timeout=3, port=port, key=key)
             if props:
                 props.pop("chat_template", None); props.pop("chat_template_caps", None)
                 st["props"] = props
-            _, st["slots"] = http_json("/slots", port=port)
+            _, st["slots"] = http_json("/slots", port=port, key=key)
     elif si["active"] in ("activating", "reloading"):
         st["state"] = "loading"
     elif si["active"] == "failed":
@@ -738,6 +743,7 @@ def get_status():
         speed_ingest(st["props"].get("model_path"), st["requests"])
     st["selected"] = read_sel()
     st["endpoints"] = endpoints(argv, port, st["props"])
+    st["trouble"] = get_trouble(st["state"])
     st["dev"] = MODE["dev"]
     st["version"], st["update"] = __version__, update_available()
     st["release"] = None if st["update"] else updater.available()   # already installed: only the restart is left
@@ -920,7 +926,7 @@ FIELDS = [
     {"key": "alias", "flag": "--alias", "label": "Model alias (name in the API)", "type": "text", "model_only": True},
     {"key": "device", "flag": "--device", "label": "Device", "type": "text"},
     {"key": "slot_save_path", "flag": "--slot-save-path", "label": "Slot save path", "type": "text", "global": True},
-    {"key": "host", "flag": "--host", "label": "Bind host", "type": "text", "global": True},
+    {"key": "host", "flag": "--host", "label": "Bind host", "type": "text", "global": True, "page": "network"},
     {"key": "port", "flag": "--port", "label": "Port", "type": "int", "global": True},
     {"key": "extra", "flag": None, "label": "Extra arguments", "type": "text"},
 ]
@@ -946,7 +952,7 @@ def clean_values(values, scope_model):
     out = {}
     for k, v in (values or {}).items():
         f = FBY.get(k)
-        if not f or (scope_model and f.get("global")) or (not scope_model and f.get("model_only")) or v is None or str(v).strip() == "":
+        if not f or f.get("page") or (scope_model and f.get("global")) or (not scope_model and f.get("model_only")) or v is None or str(v).strip() == "":
             continue
         v = str(v).strip()
         if "\n" in v or "\r" in v or "\0" in v:
@@ -975,6 +981,7 @@ def build_args(model_path, overrides=None, cfg=None):
         if f["flag"] and v not in (None, ""):
             argv += [f["flag"], str(v)]
     argv += shlex.split(str(eff.get("extra") or ""))
+    argv += network.key_args(CFG, P.api_key, argv)
     if model_path:
         argv += ["-m", model_path]
         mm = sorted(glob.glob(os.path.join(glob.escape(os.path.dirname(model_path)), "*mmproj*.gguf")))
@@ -999,6 +1006,8 @@ def write_launch():
     sel = read_sel()
     argv = build_args(sel["value"] if sel and sel["kind"] == "file" else None)
     P.makedirs()
+    if P.api_key in argv:
+        network.ensure_key(P.api_key)
     tmp = P.launch_args + ".tmp"
     with open(tmp, "w") as f:
         f.write("\n".join(argv) + "\n")
@@ -1020,7 +1029,7 @@ def select_model(path):
 
 def launch_get():
     c = load_lc()
-    return {"fields": FIELDS, "defaults": c["defaults"], "models": c["models"], "selected": read_sel()}
+    return {"fields": [f for f in FIELDS if not f.get("page")], "defaults": c["defaults"], "models": c["models"], "selected": read_sel()}
 
 
 def launch_preview(scope, values):
@@ -1046,7 +1055,7 @@ def launch_save(scope, values):
         else:
             c["models"].pop(scope, None)
     else:
-        merged = {k: v for k, v in {**c["defaults"], **{k: "" for k in FBY}, **vals}.items() if v != ""}
+        merged = {k: v for k, v in {**c["defaults"], **{k: "" for k, f in FBY.items() if not f.get("page")}, **vals}.items() if v != ""}
         for k in ("device", "ctk", "ctv", "fa", "extra"):  # blank means "not passed"
             merged.setdefault(k, "")
         c["defaults"] = merged
@@ -1095,7 +1104,7 @@ def setup_start():
     return {"ok": True, "message": ""}
 
 
-def control(action, model=None, runner=None):
+def control(action, model=None, runner=None, keep_idle=False):
     """Start / stop / restart the service. Never called by opening the app, only by an explicit user action."""
     if action not in svc.ACTIONS:
         return {"ok": False, "message": "bad action"}
@@ -1112,7 +1121,149 @@ def control(action, model=None, runner=None):
         except Exception as e:
             return {"ok": False, "message": f"Bad launch config: {e}"}
     pid = service_info()["pid"]
-    return svc.control(action, SERVICE, P, idle=bool(pid) and is_idle(cmdline(pid)), runner=runner or svc.run)
+    idle = bool(pid) and is_idle(cmdline(pid))
+    return svc.control(action, SERVICE, P, idle=idle, runner=runner or svc.run, mode="idle" if idle and keep_idle else "model")
+
+
+# ---------- sharing on the local network (network.py) ----------
+_KEYS = {}                          # pid -> key it was started with; the file may hold a newer one until the restart
+_NETS, _FW = network.Cache(20), network.Cache(20)
+
+
+def running_key(pid, argv):
+    if pid not in _KEYS:
+        key = network.key_of(argv)
+        _KEYS.clear()
+        if key:
+            _KEYS[pid] = key
+        return key
+    return _KEYS[pid]
+
+
+# ---------- the server keeps failing (trouble.py) ----------
+_TR = network.Cache(10)
+
+
+def last_crash(since):
+    rc, text = run(["journalctl", "-u", SERVICE, "-b", "--since", "-%ds" % since, "--no-pager", "-o", "short-iso", "-g", EV_GREP], timeout=10)
+    return next((e for e in reversed(parse_events(text.splitlines())) if e["kind"] == "crash"), None) if rc == 0 else None
+
+
+def get_trouble(state):
+    """What to tell the user when the server keeps failing, else None. `state` as in get_status()."""
+    rec = trouble.read(P)
+    if not rec or state in ("running", "idle"):
+        return None
+    failed = state == "failed"          # systemd's own limit: many failures within seconds
+    if not (rec["stopped"] or failed or rec["count"] >= trouble.SHOW):
+        return None
+
+    def look():
+        d = load_lc()["defaults"]
+        crash = last_crash(int(trouble.now() - rec["last"]) + 2 * trouble.SHORT)
+        return trouble.explain(rec, failed, crash, int(d.get("port") or 8080))
+    return _TR.get((rec["count"], rec["stopped"], failed), look)
+
+
+def free_port(start):
+    import socket
+    for p in range(start, min(start + 50, 65536)):
+        if p == GUI_PORT:
+            continue
+        with socket.socket() as k:
+            k.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                k.bind(("0.0.0.0", p))
+                return p
+            except OSError:
+                pass
+    raise ValueError("No free port found near %d" % start)
+
+
+def trouble_post(body):
+    """{"do": "port"}: move the server to a free port and start it. {"do": "dismiss"}: hide the message."""
+    _TR.clear()
+    if body.get("do") == "dismiss":
+        trouble.clear(P)
+        return {"ok": True, "message": ""}
+    if body.get("do") != "port":
+        raise ValueError("Unknown action")
+    c = load_lc()
+    c["defaults"]["port"] = port = free_port(int(c["defaults"].get("port") or 8080) + 1)
+    save_lc(c)
+    r = control("restart", keep_idle=True)
+    return {**r, "message": "The model server now uses port %d. Update the address in apps and devices that connect to it." % port} if r["ok"] else r
+
+
+def network_get():
+    si = service_info()
+    argv = cmdline(si["pid"]) if si["pid"] else []
+    d = load_lc()["defaults"]
+    port = int(d.get("port") or 8080)
+    nets, name = _NETS.get("", lambda: (network.interfaces(), network.local_name()))
+    share, want_key = network.is_shared(d.get("host")), CFG.get(network.KEY) is True
+    live = network.is_shared(network.arg(argv, "--host")) if argv else False
+    live_key = any(f in argv for f in network.KEY_FLAGS)
+    own_key = live_key and P.api_key not in argv      # --api-key given by hand in the extra arguments
+    pending = bool(argv) and (live != share or running_port(argv) != port or (share and not own_key and live_key != want_key)
+                              or (live_key and not own_key and _key_changed(si)))
+    hosts = ([name] if name else []) + [n["ip"] for n in nets]
+    return {"share": share, "key": want_key, "own_key": own_key, "ready": si["wrapper"], "running": bool(argv), "live": live, "live_key": live_key,
+            "pending": pending, "port": port, "urls": ["http://%s:%d" % (h, port) for h in hosts],
+            "public": any(n["public"] for n in nets),
+            "firewall": _FW.get(port, lambda: network.firewall(P.firewall, port, nets))}
+
+
+def _key_changed(si):
+    """The key was replaced after the server read it. (Uptime leaves out sleep, so the file's age alone can miss it.)"""
+    if _KEYS.get(si["pid"], network.read_key(P.api_key)) != network.read_key(P.api_key):
+        return True
+    try:
+        return si["uptime"] is not None and os.stat(P.api_key).st_mtime > time.time() - si["uptime"] + 1
+    except OSError:
+        return False
+
+
+def network_set(body):
+    """{"share": bool, "key": bool, "new_key": true}; what is present changes. Takes effect when the server restarts."""
+    if not body or any(k not in ("share", "key", "new_key") or not isinstance(v, bool) for k, v in body.items()):
+        raise ValueError("Unknown network setting")
+    if body.get("share") and not service_info()["wrapper"]:
+        raise ValueError("Finish the setup first: the server does not use this app's settings yet")
+    if "key" in body or (body.get("share") and network.KEY not in CFG):   # sharing for the first time: with a key
+        on = body.get("key", True)
+        if on:
+            network.ensure_key(P.api_key)
+        startup.save_config_key(P, network.KEY, on)
+        CFG[network.KEY] = on
+    if body.get("new_key"):
+        si = service_info()
+        if si["pid"]:
+            running_key(si["pid"], cmdline(si["pid"]))   # remember the one in use until the restart
+        network.new_key(P.api_key)
+    if "share" in body:
+        c = load_lc()
+        if network.is_shared(c["defaults"].get("host")) != body["share"]:   # keep a specific address set by hand
+            c["defaults"]["host"] = network.OPEN_HOST if body["share"] else network.LOCAL_HOST
+            save_lc(c)
+    write_launch()
+    return {"ok": True, "message": "", **network_get()}
+
+
+def network_key():
+    return {"ok": True, "key": network.read_key(P.api_key)}
+
+
+def network_firewall(body):
+    try:
+        port = int(load_lc()["defaults"].get("port") or 8080)
+        return network.firewall_change(P.firewall, body.get("open") is True, port, network.interfaces())
+    finally:
+        _FW.clear()
+
+
+BODY_POST = {"/api/trouble": trouble_post, "/api/network": network_set, "/api/network/key": lambda _b: network_key(), "/api/network/firewall": network_firewall,
+                "/api/network/apply": lambda _b: control("restart", keep_idle=True)}
 
 
 class H(BaseHTTPRequestHandler):
@@ -1151,6 +1302,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, setup_get())
             if path == "/api/settings":
                 return self._send(200, settings_get())
+            if path == "/api/network":
+                return self._send(200, network_get())
             if path == "/api/update":
                 return self._send(200, updater.get())
             if path == "/api/launch":
@@ -1187,6 +1340,12 @@ class H(BaseHTTPRequestHandler):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 return self._send(200, settings_set(json.loads(self.rfile.read(n))))
+            except Exception as e:
+                return self._send(200, {"ok": False, "message": str(e)})
+        if self.path in BODY_POST:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                return self._send(200, BODY_POST[self.path](json.loads(self.rfile.read(n)) if n else {}))
             except Exception as e:
                 return self._send(200, {"ok": False, "message": str(e)})
         if self.path in ("/api/launch", "/api/launch/preview"):

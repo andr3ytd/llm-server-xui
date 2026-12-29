@@ -33,6 +33,9 @@ class Paths:
 
     config_json = property(lambda s: os.path.join(s.config_dir, "config.json"))
     launch_config = property(lambda s: os.path.join(s.config_dir, "launch-config.json"))
+    api_key = property(lambda s: os.path.join(s.config_dir, "api-key"))          # network.py; readable by the user only
+    firewall = property(lambda s: os.path.join(s.state_dir, "firewall.json"))    # the firewall rule this app added
+    failures = property(lambda s: os.path.join(s.state_dir, "failures.json"))    # trouble.py
     model_sel = property(lambda s: os.path.join(s.state_dir, "model.sel"))
     launch_args = property(lambda s: os.path.join(s.state_dir, "launch.args"))
     start_idle = property(lambda s: os.path.join(s.state_dir, "start-idle"))

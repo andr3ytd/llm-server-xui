@@ -348,6 +348,7 @@ class App(Gtk.Application):
             self.request_restart()
 
     _release = _notified = None
+    _told = False       # the user knows that the server gave up
     server_up = False
 
     def _login_get(self):
@@ -384,18 +385,29 @@ class App(Gtk.Application):
                 si = backend.service_info()
                 state = si["active"]
                 if state == "active":
-                    code, _ = backend.http_json("/health", port=backend.CFG.get("api_port", 8080))
-                    state = "loading" if code != 200 else "idle" if backend.is_idle(backend.cmdline(si["pid"])) else "running"
+                    argv = backend.cmdline(si["pid"])
+                    code, _ = backend.http_json("/health", port=backend.running_port(argv))
+                    state = "loading" if code != 200 else "idle" if backend.is_idle(argv) else "running"
+                trouble = backend.get_trouble(state)
             except Exception:
-                state = "unknown"
-            GLib.idle_add(self._apply_status, state, backend.update_available(), updater.available())
+                state, trouble = "unknown", None
+            GLib.idle_add(self._apply_status, state, backend.update_available(), updater.available(), trouble)
         threading.Thread(target=work, daemon=True).start()
         return True
 
     _probing = False
 
-    def _apply_status(self, state, update=None, release=None):
+    def _apply_status(self, state, update=None, release=None, trouble=None):
         self._probing = False
+        gave_up = bool(trouble and trouble["stopped"])
+        if gave_up and not self._told:      # also with the window open: a full-screen game hides it
+            n = Gio.Notification.new("Model server stopped: " + trouble["title"])
+            n.set_body(trouble["text"])
+            n.set_priority(Gio.NotificationPriority.HIGH)
+            self.send_notification("trouble", n)
+        elif self._told and not gave_up:
+            self.withdraw_notification("trouble")
+        self._told = gave_up
         self.server_up = state in ("running", "idle", "loading", "activating")
         self._release = release = None if update else release
         if release and release != self._notified:

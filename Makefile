@@ -10,7 +10,7 @@ LIB     := $(DESTDIR)/usr/lib/llama-xui
 # How this copy is installed: deb, rpm, arch or source. The app reads it to know how it can be updated.
 PKGTYPE := source
 
-.PHONY: run test shots install uninstall deb rpm arch tarball clean lint-desktop version notes
+.PHONY: run test shots install uninstall deb rpm arch tarball clean lint-desktop screenshot version notes
 
 # Development copy: own app id, port and config/state dirs (./.dev), so it runs beside the installed app.
 # It does NOT write the live service's files, but its Start/Restart/Stop buttons control the REAL llama-server.
@@ -27,6 +27,11 @@ test:
 # Screenshots of every tab from WebKitGTK, with the service faked. Output: build/shots/
 shots:
 	python3 -W ignore tests/ui_shots.py $(ARGS)
+
+# docs/screenshot.webp for the README, rendered with sample data (needs python3-pil)
+screenshot:
+	python3 -W ignore tests/ui_shots.py --only readme --width 1180 --height 800 --out build/shots
+	python3 -c "from PIL import Image; Image.open('build/shots/readme.png').convert('RGB').save('docs/screenshot.webp', quality=90, method=6)"
 
 version:
 	@echo $(VERSION)

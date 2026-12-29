@@ -2,6 +2,28 @@
 
 Notable changes in each version. The app shows these notes before it installs an update.
 
+## 1.6.0
+
+### Added
+
+- **Network page**: share the model server with your laptop or other devices at home with one switch. It shows the
+  addresses to open, and what to enter in chat apps and coding tools.
+- An access key protects a shared server. It is created for you, and you can copy, replace or turn it off.
+- Firewall help for ufw and firewalld: the app can open the port to your own network, and close it again when you stop
+  sharing.
+- When the model server keeps failing, the app stops retrying after 10 failures in a row, sends a notification and explains
+  the cause: not enough GPU memory (with the programs using the most), a port that another program has taken (with
+  its name), or a setting that is not accepted. From there you can try again, change the model's settings or use
+  another port.
+
+### Changed
+
+- A new app icon.
+- "Bind host" moved from the default model settings to the Network page. If your server was already open to your network,
+  it stays open without a key; the Network page suggests adding one.
+- The tray status now follows the server when its port is changed.
+- Dividers between setting rows are no longer missing in some places.
+
 ## 1.5.0
 
 First public release.

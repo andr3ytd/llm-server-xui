@@ -6,7 +6,7 @@ The privileged commands use exactly the form the sudoers rule allows:
 import os
 import subprocess
 
-from . import startup
+from . import startup, trouble
 
 SYSTEMCTL = "/usr/bin/systemctl"   # absolute: sudoers matches the full command line
 SUDO = "sudo"
@@ -41,22 +41,25 @@ def _explain(rc, out, action, service):
     return out or ("systemctl %s exited with %d" % (action, rc))
 
 
-def control(action, service, paths, idle=False, interactive=False, runner=run):
+def control(action, service, paths, idle=False, interactive=False, runner=run, mode="model"):
     """Start / stop / restart. An explicit start or restart means "load the model":
 
     * That is recorded first (startup.py), because the entry point reads the record when the unit starts.
     * `idle`: the service is already up without a model, so a plain "start" would be a no-op: restart instead.
+    * `mode="idle"` restarts without loading a model (new network settings for a server that has none loaded).
     * If systemctl then fails, the record is put back.
     """
     if action not in ACTIONS:
         return {"ok": False, "message": "bad action"}
     act = action
+    failures = trouble.read(paths)
+    trouble.clear(paths)          # the user stepped in: count from zero
     if action != "stop":
         before = startup.read_session(paths)
         if idle:
             act = "restart"
         try:
-            startup.write_session(paths, "model")
+            startup.write_session(paths, mode)
         except OSError as e:
             return {"ok": False, "message": "Cannot write %s: %s" % (paths.session, e)}
     rc, out = runner(priv_cmd(act, service, interactive))
@@ -66,6 +69,8 @@ def control(action, service, paths, idle=False, interactive=False, runner=run):
                 startup.write_session(paths, before)
             except OSError:
                 pass
+        if failures:
+            trouble.write(paths, **failures)
         return {"ok": False, "message": _explain(rc, out, act, service)}
     return {"ok": True, "message": "%s: %s ok" % (service, action)}
 

@@ -8,6 +8,7 @@ systemctl, pkexec and service control are faked: it cannot start, stop or restar
 """
 import argparse
 import ctypes
+import json
 import os
 import re
 import sys
@@ -22,7 +23,7 @@ from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from llama_xui import backend, paths, setup, svc, updater  # noqa: E402
+from llama_xui import backend, network, paths, setup, svc, trouble, updater  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--width", type=int, default=1180)
@@ -92,6 +93,60 @@ STEPS += [("light-release", "$('loadDlg').close(); document.documentElement.data
           ("light-release-cancelled", "$('relGo').click()"),
           ("dark-release-notes", "document.documentElement.dataset.theme='dark'"),
           ("dark-release-manual", "")]
+# the Network page, with sample addresses; one step per state worth looking at
+network.interfaces = lambda *_a: [{"dev": "eth0", "ip": "192.168.1.20", "subnet": "192.168.1.0/24", "public": False}]
+network.local_name = lambda *_a: "my-pc.local"
+FW = {"tool": "ufw", "state": "unknown", "ours": False}
+network.firewall = lambda *_a: dict(FW)
+NETRUN = []
+
+
+def net_state(name):
+    """Settings and the running command for this step."""
+    c = backend.load_lc()
+    c["defaults"].update(host="127.0.0.1" if name.endswith("-off") else "0.0.0.0", port=8080, extra="")
+    backend.save_lc(c)
+    backend.CFG[network.KEY] = not name.endswith("-nokey")
+    network.ensure_key(P.api_key)
+    FW.update(state="open", ours=True) if name.endswith("-ready") else FW.update(state="unknown", ours=False)
+    backend._FW.clear()
+    NETRUN[:] = ["llama-server", "--host", "127.0.0.1" if name.endswith("-pending") or name.endswith("-off") else "0.0.0.0", "--port", "8080"]
+    if name.endswith("-ready"):
+        NETRUN[:] += ["--api-key-file", P.api_key]
+
+
+if a.only.startswith("net"):
+    unit["MainPID"] = "4242"
+    backend.cmdline = lambda _pid: list(NETRUN)
+    for theme in ("light", "dark"):
+        STEPS += [("net-%s-%s" % (theme, s), "ntModel='gemma-3-4b-it-Q4_K_M'; document.documentElement.dataset.theme='%s'; go('network')" % theme)
+                  for s in ("off", "pending", "ready", "nokey")]
+if a.only.startswith("trouble"):
+    vram = trouble.explain({"count": 10, "stopped": True}, False, {"why": "vram"}, 8080, None, lambda: [("Game.exe", 11 << 30), ("blender", 1 << 30)])
+    port = trouble.explain({"count": 4, "stopped": False}, False, {"why": "port"}, 8080, lambda _p: "steamwebhelper")
+    for theme, t in (("light", vram), ("dark", port)):
+        STEPS += [("trouble-" + theme, "document.documentElement.dataset.theme='%s'; go('activity'); window._pt ??= paintTrouble; paintTrouble = () => _pt(%s); refresh()" % (theme, json.dumps(t)))]
+if a.only == "readme":   # docs/screenshot.webp: sample data only, nothing from this computer
+    import datetime
+    STEPS = [("readme", "document.documentElement.dataset.theme='light'; go('activity')")]
+    demo = "/home/you/llama-models/gemma-3-4b-it-Q4_K_M.gguf"
+
+    def ts(minutes):
+        return (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    reqs = [{"ts": ts(m), "prompt_tokens": p, "prompt_tps": ps, "gen_tokens": g, "gen_tps": gs, "total_tokens": p + g} for m, p, ps, g, gs in (
+        (52, 412, 1480.0, 236, 88.4), (47, 1268, 1615.0, 402, 86.9), (41, 96, 1120.0, 148, 90.2), (33, 2210, 1690.0, 517, 84.1),
+        (26, 318, 1395.0, 274, 88.8), (18, 1744, 1660.0, 365, 85.7), (9, 640, 1540.0, 191, 87.9), (3, 2875, 1705.0, 612, 83.6))]
+    status = {"service": {"name": "llama-server", "active": "active", "setup": "done", "uptime": 11520, "pid": 4242, "wrapper": True}, "state": "running",
+              "props": {"model_alias": "gemma-3-4b-it-Q4_K_M", "model_ftype": "Q4_K - Medium", "modalities": {"vision": True}, "model_path": demo},
+              "slots": [{"is_processing": False, "n_ctx": 32768}], "requests": reqs, "selected": {"kind": "file", "value": demo},
+              "gpus": [{"card": "card1", "vram_total": 16 << 30, "vram_used": int(5.2 * (1 << 30)), "gtt_used": 0, "busy": 12, "temp": 46.0,
+                        "power": 38.0, "power_cap": 220.0, "sclk": 940.0}],
+              "endpoints": {"local": "http://127.0.0.1:8080/v1", "lan": None, "model": "gemma-3-4b-it-Q4_K_M", "api_key": False},
+              "dev": False, "version": backend.__version__, "update": None, "release": None}
+    backend.get_status = lambda: status
+    backend.get_models = lambda: {"groups": [{"files": [{"path": demo, "name": os.path.basename(demo), "size": 2489757856, "mmproj": False}]}], "loaded_path": demo}
+    backend.get_events = lambda: {"events": [], "total": 0, "days": 7}
+    backend.journal_lines = lambda n: []
 STEPS = [s for s in STEPS if re.search(a.only, s[0])]
 keep = []
 unit_idle, real_status = [False], backend.get_status
@@ -117,6 +172,8 @@ def step():
         return False
     name, js = STEPS.pop(0)
     unit_idle[0] = "idle" in name
+    if name.startswith("net-"):
+        net_state(name)
     if name == "dark-release-manual":   # a copy from pacman: the app announces, the user updates
         updater._S.update(state="idle", latest={"version": "9.9.0"})
         updater._how = lambda: updater.HOW["arch"]
@@ -124,7 +181,7 @@ def step():
     updater.available = lambda: "9.9.0" if "release" in name else None
     backend.update_available = lambda *_a, **_k: "9.9.0" if "update" in name else None
     view.run_javascript(js + ";0", None, None)
-    GLib.timeout_add(3000 if "update" in name or name == "light-release" or "idle" in name else 1500, shoot, name)  # the page polls every 2 s
+    GLib.timeout_add(3000 if "update" in name or name in ("light-release", "readme") or "idle" in name else 1500, shoot, name)  # the page polls every 2 s
     return False
 
 

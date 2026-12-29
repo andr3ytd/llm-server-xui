@@ -8,7 +8,7 @@ import os
 import shlex
 import sys
 
-from . import paths as paths_mod, startup
+from . import network, paths as paths_mod, startup, svc, trouble
 
 
 def in_service_cgroup(service, cgroup_file="/proc/self/cgroup"):
@@ -35,8 +35,9 @@ def idle_command(paths, cfg=None, lc=None):
     lc = lc if lc is not None else _load(paths.launch_config, "launch-config.json")
     d = lc.get("defaults", {})
     models_dir = os.path.expanduser(cfg.get("download_dir") or (cfg.get("model_dirs") or ["~/llama-models"])[0])
-    return list(lc["binary"]) + [startup.IDLE_FLAG, "--models-dir", models_dir,
-                                 "--host", str(d.get("host", "127.0.0.1")), "--port", str(d.get("port", 8080))]
+    argv = list(lc["binary"]) + [startup.IDLE_FLAG, "--models-dir", models_dir,
+                                 "--host", str(d.get("host") or "127.0.0.1"), "--port", str(d.get("port", 8080))]
+    return argv + network.key_args(cfg, paths.api_key, argv)
 
 
 def _load_optional(path):
@@ -56,7 +57,7 @@ def build_command(paths):
         print("llama-xui service-run: cannot record the session: %s" % e, file=sys.stderr)
     if mode == "idle":
         cmd = idle_command(paths)
-        print("llama-xui service-run: router mode, no model loaded (%s)" % " ".join(cmd[-2:]), file=sys.stderr)
+        print("llama-xui service-run: router mode, no model loaded (--port %s)" % network.arg(cmd, "--port"), file=sys.stderr)
         return cmd
     try:
         with open(paths.launch_args) as f:
@@ -70,12 +71,29 @@ def build_command(paths):
     return cmd
 
 
+def give_up(paths, service, run=svc.run):
+    """Stop the service when it has failed too often. `systemctl stop` ends this process too; returning means it did not work."""
+    try:
+        count = trouble.note_start(paths)
+        if count < trouble.LIMIT:
+            return
+        trouble.write(paths, count, trouble.now(), stopped=True)   # before the stop, which kills us
+        print("llama-xui service-run: gave up after %d failed starts in a row" % count, file=sys.stderr, flush=True)
+        rc, out = run(svc.priv_cmd("stop", service))
+        if rc != 0:
+            trouble.write(paths, count, trouble.now())
+            print("llama-xui service-run: cannot stop the service, so it keeps trying: %s" % out, file=sys.stderr)
+    except OSError as e:
+        print("llama-xui service-run: cannot count failures: %s" % e, file=sys.stderr)
+
+
 def main(argv=None, execv=os.execvp, env=None):
     paths = paths_mod.resolve(env)
     service = _load_optional(paths.config_json).get("service", "llama-server")
     if not in_service_cgroup(service):
         raise SystemExit("llama-xui service-run is the systemd entry point and must not be run by hand "
                          "(it would fight the service for the port). Open the app, or use: llama-xui ctl restart")
+    give_up(paths, service)
     cmd = build_command(paths)
     try:
         execv(cmd[0], cmd)

@@ -39,6 +39,8 @@ class FakeLib:
 from llama_xui import svc  # noqa: E402
 stop_calls = []
 svc.stop_for_quit = lambda *a, **k: (stop_calls.append(a), {'result': os.environ.get('SMOKE_STOP', 'stopped'), 'message': 'stub'})[1]  # never the real service
+# a stopped server that is set up, whatever the real one on this computer is doing
+svc.show = lambda *a, **k: {"LoadState": "loaded", "ActiveState": "inactive", "MainPID": "0", "ExecStart": "llama-xui service-run"}
 A.AppIndicator = FakeLib
 A.tray_watcher_present = lambda: True
 opened = []
@@ -130,6 +132,35 @@ def s_configure_reset():
 def s_configure_reset_check():
     check("reset, then Save and load", saved() == {} and [c[1] for c in control_calls] == [MODEL], (saved(), control_calls))
     app.webview.run_javascript("go('settings')", None, None)
+
+
+def s_network():
+    app.webview.run_javascript("gsShow(null); go('network'); setTimeout(() => swShare.click(), 600)", None, None)
+
+
+def s_network_on():
+    host = json.load(open(app.paths.launch_config))["defaults"]["host"]
+    js("(keyShow.click(), [swShare.checked, ntOn.hidden, swKey.checked, keyVal.textContent.length, ntTitle.textContent, ntApi.textContent.includes(keyVal.textContent)])",
+       lambda v: check("sharing turns on, with a key", host == "0.0.0.0" and v == [True, False, True, 23, "Ready", True], (host, v[:3], v[4:])))
+    app.webview.run_javascript("setTimeout(() => swShare.click(), 100)", None, None)
+
+
+def s_network_off():
+    host = json.load(open(app.paths.launch_config))["defaults"]["host"]
+    js("[swShare.checked, ntOn.hidden]", lambda v: check("sharing turns off again", host == "127.0.0.1" and v == [False, True], (host, v)))
+    app.webview.run_javascript("go('settings')", None, None)
+
+
+def s_trouble():
+    sent, app.send_notification = [], lambda i, n: sent.append(i)
+    t = {"why": "port", "title": "Port 8080 is already in use", "text": "Steam is using it.", "note": "", "stopped": False, "count": 3, "port": 8080}
+    for trouble in (t, {**t, "stopped": True}, {**t, "stopped": True}):
+        app._apply_status("inactive", trouble=trouble)
+    check("one notification when the server gives up", sent == ["trouble"], sent)
+    app._apply_status("running")
+    del app.send_notification
+    js("(paintTrouble(%s), [tr.hidden, trTitle.textContent, trRetry.hidden, trPort.hidden, trCfg.hidden, trStop.hidden, (paintTrouble(null), tr.hidden)])" % json.dumps({**t, "stopped": True}),
+       lambda v: check("failure message offers the right ways out", v == [False, t["title"], False, False, True, True, True], v))
 
 
 def s_storage():
@@ -239,7 +270,11 @@ step(700, s_configure_save)
 step(900, s_configure_saved)
 step(700, s_configure_reset)
 step(900, s_configure_reset_check)
-step(300, s_storage)
+step(300, s_network)
+step(2000, s_network_on)
+step(1500, s_network_off)
+step(500, s_trouble)
+step(500, s_storage)
 step(300, s_external)
 step(1500, s_external_check)
 step(300, s_confirm)
