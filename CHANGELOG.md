@@ -2,6 +2,20 @@
 
 Notable changes in each version. The app shows these notes before it installs an update.
 
+## Unreleased
+
+### Added
+
+- **Find models** lists downloads that did not finish, also after you close and reopen the app, with how far each one got.
+  **Resume** continues from there; nothing resumes by itself. **Discard** deletes what was downloaded so far, after asking.
+- A running download can be paused. This replaces Cancel.
+- A resumed file is checked against the SHA-256 that Hugging Face publishes before it is used.
+
+### Fixed
+
+- When a file changed on Hugging Face after its download was interrupted, the app no longer joins the old and new parts
+  into a broken file. It asks before starting over.
+
 ## 1.7.0
 
 ### Added

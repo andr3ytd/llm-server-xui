@@ -482,7 +482,7 @@ class App(Gtk.Application):
             names = ", ".join(d["name"] for d in active[:3])
             tail = "\nThe server will be stopped too." if self.stop_on_quit else "\nThe llama-server itself keeps running."
             if not self._confirm("Quit with %d download%s running?" % (len(active), "" if len(active) == 1 else "s"),
-                                 "%s will stop. Partial files are kept and can be resumed.%s" % (names, tail)):
+                                 "%s will stop. You can resume later from where it stopped, on the Find models page.%s" % (names, tail)):
                 self.stopping = False
                 return
         if not self.stop_on_quit:
@@ -524,7 +524,7 @@ class App(Gtk.Application):
         self.stopping = True
         active = backend.downloads_active()
         if active and not self._confirm("Restart with %d download%s running?" % (len(active), "" if len(active) == 1 else "s"),
-                                        "Downloads stop. Partial files are kept: start the download again to resume it."):
+                                        "Downloads stop. You can resume them on the Find models page."):
             self.stopping = False
             return False
         self.restart_args = [] if self.window and self.window.get_visible() else ["--hidden"]

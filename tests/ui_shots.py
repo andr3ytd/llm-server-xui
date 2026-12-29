@@ -155,6 +155,16 @@ if a.only.startswith("fresh"):   # a computer with neither a service nor llama-s
              ("fresh-later", "$('gsAnyway').click()"), ("fresh-start", "bStart.click()"),
              ("fresh-progress", "$('gsGo').click()")]
     setup.provide_binary = lambda _p, _s, progress: (progress(42), time.sleep(60))
+if a.only.startswith("downloads"):   # unfinished downloads, one of each kind
+    def dl(i, name, total, done, state, **more):
+        return {"id": i, "repo": "example-org/" + name.split("-Q")[0] + "-GGUF", "name": name, "total": int(total * (1 << 30)), "done": int(done * (1 << 30)),
+                "speed": 0, "state": state, "error": "", "checking": False, "blocked": "", **more}
+    backend.dl_list = lambda: [
+        dl(1, "old-model-7b-Q4_K_M.gguf", 4.1, 0, "paused", blocked="It is in /mnt/old/models, which is no longer one of your model folders."),
+        dl(2, "coder-14b-Q5_K_M.gguf", 9.8, 6.4, "error", error="The connection ended early."),
+        dl(3, "big-model-120b-Q4_K_M (3 parts)", 62.5, 21.3, "paused"), dl(4, "gemma-3-4b-it-Q4_K_M.gguf", 2.32, 1.1, "paused"),
+        dl(5, "small-1b-Q8_0.gguf", 1.2, .5, "running", speed=48 << 20)]
+    STEPS = [("downloads-" + t, "document.documentElement.dataset.theme='%s'; go('find')" % t) for t in ("light", "dark")]
 STEPS = [s for s in STEPS if re.search(a.only, s[0])]
 keep = []
 unit_idle, real_status = [False], backend.get_status

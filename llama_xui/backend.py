@@ -2,6 +2,7 @@
 
 Runs inside the GTK app process (see app.py) or standalone through the legacy xui.py shim."""
 import glob
+import hashlib
 import json
 import os
 import re
@@ -94,6 +95,7 @@ def init(paths, gui_port=None, dev=False, legacy=False):
     GUI_PORT = int(gui_port or CFG.get("gui_port", 27184))
     MODE.update(dev=dev, legacy=legacy)
     _GMETA.clear()
+    dl_load()
     for name in ("index.html", "favicon.svg"):
         static_file(name)
 
@@ -822,7 +824,8 @@ def hf_files(repo):
     if not HF_REPO.fullmatch(repo):
         raise ValueError("bad repo id")
     tree = hf_get("/api/models/%s/tree/main?recursive=true" % urllib.parse.quote(repo, safe="/"))
-    items = [{"path": e["path"], "size": (e.get("lfs") or {}).get("size", e.get("size", 0))}
+    items = [{"path": e["path"], "size": (e.get("lfs") or {}).get("size", e.get("size", 0)),
+              "hash": (e.get("lfs") or {}).get("oid", "")}      # the file's SHA-256
              for e in tree if e.get("type") == "file" and e["path"].lower().endswith(".gguf")]
     groups, sets = [], {}
     for it in items:
@@ -830,11 +833,13 @@ def hf_files(repo):
         if m:
             sets.setdefault((m.group(1), m.group(3)), []).append(it)
         else:
-            groups.append({"name": os.path.basename(it["path"]), "paths": [it["path"]], "size": it["size"]})
+            groups.append({"name": os.path.basename(it["path"]), "paths": [it["path"]], "size": it["size"],
+                           "hashes": {it["path"]: it["hash"]}})
     for (base, n), its in sets.items():
         its.sort(key=lambda x: x["path"])
         groups.append({"name": "%s (%d parts)" % (os.path.basename(base), len(its)), "paths": [i["path"] for i in its],
-                       "size": sum(i["size"] for i in its), "sizes": {i["path"]: i["size"] for i in its}})
+                       "size": sum(i["size"] for i in its), "sizes": {i["path"]: i["size"] for i in its},
+                       "hashes": {i["path"]: i["hash"] for i in its}})
     root, spec = dest_root(), machine_specs()
     for g in groups:
         g["fit"] = None if is_mmproj(os.path.basename(g["paths"][0])) else fit_for(g["size"], spec)
@@ -845,81 +850,261 @@ def hf_files(repo):
     return groups
 
 
-def dl_start(repo, path):
-    group = next((g for g in hf_files(repo) if path in g["paths"]), None)
-    if not group:
-        raise ValueError("file not found in repo")
+# Unfinished downloads are kept in P.downloads, so they can be listed and resumed after the app was closed. The bytes
+# themselves are in <file>.part; how far a download got is always read from the disk, never from the saved record.
+DL_SAVED = ("repo", "name", "paths", "sizes", "hashes", "total", "root")
+
+
+class DlPaused(Exception):
+    pass
+
+
+def dl_save():
+    """Write the unfinished downloads. Call with DL_LOCK held. Failing to write must not stop a download."""
+    try:
+        P.makedirs()
+        tmp = P.downloads + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump([{k: d[k] for k in DL_SAVED} for d in DOWNLOADS.values() if d["state"] != "done"], f)
+        os.replace(tmp, P.downloads)
+    except OSError as e:
+        sys.stderr.write("downloads: %s\n" % e)
+
+
+def dl_new(saved, state):
+    DL_SEQ[0] += 1
+    rec = {**saved, "id": DL_SEQ[0], "done": 0, "speed": 0, "state": state, "error": "", "cancel": False, "checking": False}
+    DOWNLOADS[rec["id"]] = rec
+    return rec
+
+
+def dl_valid(d):
+    try:
+        return bool(HF_REPO.fullmatch(d["repo"]) and isinstance(d["name"], str) and os.path.isabs(d["root"]) and d["paths"]
+                    and all(p.lower().endswith(".gguf") and type(d["sizes"][p]) is int and isinstance(d["hashes"][p], str) for p in d["paths"])
+                    and d["total"] == sum(d["sizes"][p] for p in d["paths"]))
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
+def dl_load():
+    """List what an earlier run left unfinished, as paused. Nothing is downloaded until the user resumes it."""
     with DL_LOCK:
-        for d in DOWNLOADS.values():
-            if d["state"] == "running" and d["repo"] == repo and d["paths"] == group["paths"]:
-                return d["id"]
-        DL_SEQ[0] += 1
-        rec = {"id": DL_SEQ[0], "repo": repo, "name": group["name"], "paths": group["paths"], "sizes": group["sizes"],
-               "total": group["size"], "done": 0, "speed": 0, "state": "running", "error": "", "cancel": False}
-        DOWNLOADS[rec["id"]] = rec
+        DOWNLOADS.clear()
+        try:
+            with open(P.downloads) as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            return
+        for d in saved if isinstance(saved, list) else []:
+            if dl_valid(d) and (dl_blocked(d) or not dl_complete(d)):
+                dl_new({k: d[k] for k in DL_SAVED}, "paused")
+
+
+def dl_dest(rec, path):
+    dest = os.path.realpath(os.path.join(rec["root"], rec["repo"], path))
+    if not dest.startswith(rec["root"] + os.sep):
+        raise ValueError("bad path")
+    return dest
+
+
+def dl_blocked(rec):
+    """Why this download's folder must not be touched, or ""."""
+    roots = {dest_root()} | {os.path.realpath(os.path.expanduser(d)) for d in CFG.get("model_dirs", [])}
+    if rec["root"] not in roots:
+        return "It is in %s, which is no longer one of your model folders." % rec["root"]
+    if not os.path.isdir(rec["root"]):
+        return "The folder %s was not found. If it is on another drive, connect it first." % rec["root"]
+    return ""
+
+
+def dl_have(rec, path):
+    """Usable bytes of one file on disk, and whether it is finished."""
+    size = rec["sizes"][path]
+    try:
+        dest = dl_dest(rec, path)
+        if os.path.isfile(dest) and os.path.getsize(dest) == size:
+            return size, True
+        have = os.path.getsize(dest + ".part")
+    except (OSError, ValueError):
+        return 0, False
+    return (have if have <= size else 0), False
+
+
+def dl_complete(rec):
+    return all(dl_have(rec, p)[1] for p in rec["paths"])
+
+
+def dl_remove(rec, files):
+    """Delete the partial files, and finished parts of a set that is not complete. Never a complete model."""
+    whole = dl_complete(rec)
+    for path in files:
+        dest = dl_dest(rec, path)
+        if os.path.exists(dest + ".part"):
+            os.remove(dest + ".part")
+        if not whole and dl_have(rec, path)[1]:
+            os.remove(dest)
+        folder = os.path.dirname(dest)
+        try:
+            while folder.startswith(rec["root"] + os.sep):
+                os.rmdir(folder)        # only when empty
+                folder = os.path.dirname(folder)
+        except OSError:
+            pass
+
+
+def dl_group(repo, path):
+    """The file or split set as it is on Hugging Face now."""
+    try:
+        group = next((g for g in hf_files(repo) if path in g["paths"]), None)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 404):
+            raise ValueError("%s is not available on Hugging Face any more." % repo)
+        raise ValueError("Hugging Face answered with an error (%d). Try again later." % e.code)
+    except OSError:
+        raise ValueError("Could not reach Hugging Face. Check your connection and try again.")
+    if not group:
+        raise ValueError("This file is not in %s any more." % repo)
+    return group
+
+
+def dl_start(repo, path):
+    group = dl_group(repo, path)
+    with DL_LOCK:
+        for d in DOWNLOADS.values():    # already known: go on with it instead of adding a second one
+            if d["state"] != "done" and d["repo"] == repo and set(d["paths"]) & set(group["paths"]) and not dl_blocked(d):
+                return dl_go(d, group)
+        root = dest_root()
+        os.makedirs(root, exist_ok=True)
+        return dl_go(dl_new({"repo": repo, "root": root, "name": group["name"], "paths": [], "sizes": {}, "hashes": {}, "total": 0}, "paused"), group)
+
+
+def dl_resume(rid, restart=False):
+    rec = DOWNLOADS.get(rid)
+    if not rec or rec["state"] == "done":
+        raise ValueError("This download is not in the list any more.")
+    if dl_blocked(rec):
+        raise ValueError(dl_blocked(rec))
+    group = dl_group(rec["repo"], rec["paths"][0])
+    with DL_LOCK:
+        if rid not in DOWNLOADS:
+            raise ValueError("This download is not in the list any more.")
+        return dl_go(rec, group, restart)
+
+
+def dl_go(rec, group, restart=False):
+    """Start or continue `rec` with the files in `group`. Call with DL_LOCK held. When a file changed on Hugging Face,
+    the bytes on disk are of no use: say so, and throw them away only when asked to (restart)."""
+    if rec["state"] == "running":
+        return {"ok": True, "id": rec["id"]}
+    stale = [p for p in rec["paths"] if dl_have(rec, p)[0] and (rec["sizes"][p], rec["hashes"][p]) != (group["sizes"].get(p), group["hashes"].get(p))]
+    if stale and not restart:
+        return {"ok": False, "changed": True, "id": rec["id"], "message": "%s has changed on Hugging Face since this download began." % rec["name"]}
+    dl_remove(rec, stale)
+    rec.update(name=group["name"], paths=group["paths"], sizes=group["sizes"], hashes=group["hashes"], total=group["size"],
+               state="running", error="", cancel=False, speed=0)
+    rec["done"] = sum(dl_have(rec, p)[0] for p in rec["paths"])
+    dl_save()
     threading.Thread(target=dl_run, args=(rec,), daemon=True).start()
-    return rec["id"]
+    return {"ok": True, "id": rec["id"]}
+
+
+def dl_discard(rid):
+    """Forget an unfinished download and delete its partial files. In a folder that is not ours any more: only forget it."""
+    with DL_LOCK:
+        rec = DOWNLOADS.get(rid)
+        if rec and rec["state"] == "running":
+            raise ValueError("Pause the download first.")
+        if rec:
+            if rec["state"] != "done" and not dl_blocked(rec):
+                dl_remove(rec, rec["paths"])
+            del DOWNLOADS[rid]
+            dl_save()
+    return {"ok": True}
+
+
+def dl_check(rec, part, want):
+    """A resumed file was put together from two or more pieces, and the first could have been changed or damaged since."""
+    rec["checking"], rec["speed"] = True, 0
+    try:
+        h = hashlib.sha256()
+        with open(part, "rb") as f:
+            while chunk := f.read(1 << 22):
+                h.update(chunk)
+                if rec["cancel"]:
+                    raise DlPaused
+    finally:
+        rec["checking"] = False
+    if h.hexdigest() != want:
+        os.remove(part)
+        raise OSError("The downloaded file was damaged and has been removed. Resume downloads it again.")
+
+
+def dl_fetch(rec, path, base_done):
+    """Download one file into .part, going on from what is there, and rename it when it is whole."""
+    dest = dl_dest(rec, path)
+    have, finished = dl_have(rec, path)
+    if finished:
+        return
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    size, part, resumed = rec["sizes"][path], dest + ".part", have > 0
+    if have < size or not size:
+        if shutil.disk_usage(os.path.dirname(dest)).free < (rec["total"] - base_done - have) + (1 << 30):
+            raise OSError("not enough free disk space")
+        url = "%s/%s/resolve/main/%s" % (HF, urllib.parse.quote(rec["repo"], safe="/"), urllib.parse.quote(path))
+        hdr = {"User-Agent": "llama-xui"}
+        if have:
+            hdr["Range"] = "bytes=%d-" % have
+        with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=30) as r:
+            if have and r.status != 206:
+                have, resumed = 0, False  # server ignored Range: restart this file
+            last_t, last_b = time.time(), base_done + have
+            with open(part, "ab" if have else "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+                    have += len(chunk)
+                    rec["done"] = base_done + have
+                    now = time.time()
+                    if now - last_t >= 1:
+                        rec["speed"] = (rec["done"] - last_b) / (now - last_t)
+                        last_t, last_b = now, rec["done"]
+                    if rec["cancel"]:
+                        raise DlPaused
+        got = os.path.getsize(part)
+        if got != size:
+            raise OSError("The connection ended early." if got < size else "The file on Hugging Face has another size than expected.")
+    if resumed and rec["hashes"][path]:     # a complete .part that was never renamed also comes here
+        dl_check(rec, part, rec["hashes"][path])
+    os.replace(part, dest)
 
 
 def dl_run(rec):
-    root, repo = dest_root(), rec["repo"]
-    base_done, last_t, last_b = 0, time.time(), 0
+    base_done, state, error = 0, "done", ""
     try:
         for path in rec["paths"]:
-            dest = os.path.realpath(os.path.join(root, repo, path))
-            if not dest.startswith(root + os.sep):
-                raise ValueError("bad path")
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            size, part = rec["sizes"][path], dest + ".part"
-            if os.path.exists(dest) and os.path.getsize(dest) == size:
-                base_done += size
-                rec["done"] = base_done
-                continue
-            have = os.path.getsize(part) if os.path.exists(part) else 0
-            if have > size:
-                have = 0
-            if have == size:  # fully downloaded but never renamed: a Range request at EOF would get HTTP 416
-                os.replace(part, dest)
-                base_done += size
-                rec["done"] = base_done
-                continue
-            if shutil.disk_usage(os.path.dirname(dest)).free < (rec["total"] - base_done - have) + (1 << 30):
-                raise OSError("not enough free disk space")
-            url = "%s/%s/resolve/main/%s" % (HF, urllib.parse.quote(repo, safe="/"), urllib.parse.quote(path))
-            hdr = {"User-Agent": "llama-xui"}
-            if have:
-                hdr["Range"] = "bytes=%d-" % have
-            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=30) as r:
-                if have and r.status != 206:
-                    have = 0  # server ignored Range: restart this file
-                with open(part, "ab" if have else "wb") as f:
-                    got = have
-                    while True:
-                        chunk = r.read(1 << 20)
-                        if not chunk:
-                            break
-                        f.write(chunk)
-                        got += len(chunk)
-                        rec["done"] = base_done + got
-                        now = time.time()
-                        if now - last_t >= 1:
-                            rec["speed"] = (rec["done"] - last_b) / (now - last_t)
-                            last_t, last_b = now, rec["done"]
-                        if rec["cancel"]:
-                            rec["state"] = "cancelled"
-                            return
-            if os.path.getsize(part) != size:
-                raise OSError("size mismatch (%d of %d bytes); retry to resume" % (os.path.getsize(part), size))
-            os.replace(part, dest)
-            base_done += size
+            if rec["cancel"]:
+                raise DlPaused
+            dl_fetch(rec, path, base_done)
+            base_done += rec["sizes"][path]
             rec["done"] = base_done
-        rec["state"], rec["speed"] = "done", 0
+    except DlPaused:
+        state = "paused"
     except Exception as e:
-        rec["state"], rec["error"] = "error", str(e)
+        state, error = "error", str(e)
+    with DL_LOCK:       # last, when the file is closed: from here on it can be resumed or discarded
+        rec.update(state=state, error=error, speed=0)
+        dl_save()
 
 
 def dl_list():
-    return [{k: d[k] for k in ("id", "repo", "name", "total", "done", "speed", "state", "error")} for d in list(DOWNLOADS.values())]
+    out = []
+    for d in list(DOWNLOADS.values()):
+        e = {k: d[k] for k in ("id", "repo", "name", "total", "done", "speed", "state", "error", "checking")}
+        if d["state"] in ("paused", "error"):
+            e["blocked"] = dl_blocked(d)
+            e["done"] = sum(dl_have(d, p)[0] for p in d["paths"])
+        out.append(e)
+    return out
 
 
 _KV = ["f32", "f16", "bf16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0"]
@@ -1285,7 +1470,18 @@ def network_firewall(body):
         _FW.clear()
 
 
-BODY_POST = {"/api/trouble": trouble_post, "/api/network": network_set, "/api/network/key": lambda _b: network_key(), "/api/network/firewall": network_firewall,
+def dl_pause(body):
+    d = DOWNLOADS.get(int(body.get("id", 0)))
+    if d:
+        d["cancel"] = True
+    return {"ok": True}
+
+
+# Requests name a download by its number in the list, never by a path.
+BODY_POST = {"/api/hf/download": lambda b: dl_start(b.get("repo", ""), b.get("path", "")), "/api/hf/pause": dl_pause,
+             "/api/hf/resume": lambda b: dl_resume(int(b.get("id", 0)), b.get("restart") is True),
+             "/api/hf/discard": lambda b: dl_discard(int(b.get("id", 0))),
+             "/api/trouble": trouble_post, "/api/network": network_set, "/api/network/key": lambda _b: network_key(), "/api/network/firewall": network_firewall,
                 "/api/network/apply": lambda _b: control("restart", keep_idle=True)}
 
 
@@ -1391,18 +1587,6 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, open_folder(json.loads(self.rfile.read(n))["path"]))
             except Exception as e:
                 return self._send(400, {"ok": False, "message": str(e)})
-        if self.path in ("/api/hf/download", "/api/hf/cancel"):
-            try:
-                n = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(n))
-                if self.path == "/api/hf/download":
-                    return self._send(200, {"ok": True, "id": dl_start(body.get("repo", ""), body.get("path", ""))})
-                d = DOWNLOADS.get(int(body.get("id", 0)))
-                if d:
-                    d["cancel"] = True
-                return self._send(200, {"ok": True})
-            except Exception as e:
-                return self._send(200, {"ok": False, "message": str(e)})
         m = re.fullmatch(r"/api/service/(\w+)", self.path)
         if m:
             model = None
