@@ -132,7 +132,7 @@ is disabled.
 `tests/gui_smoke.py` is a manual window test (needs a display; uses a fake tray): see its docstring.
 
 Layout: `llama_xui/` (`paths.py` directories and migration, `svc.py` systemd control, `entry.py` the service entry
-point, `backend.py` HTTP API, `app.py` GTK window and tray, `setup.py`, `updater.py`, `cli.py`), `llama_xui/static/` (page and
+point, `backend.py` HTTP API, `llamacpp.py` llama-server download, `app.py` GTK window and tray, `setup.py`, `updater.py`, `cli.py`), `llama_xui/static/` (page and
 icon), `packaging/`, `tests/`. The shell scripts in the root and `xui.py` (now a thin shim) only serve
 the old folder setup.
 
@@ -147,30 +147,19 @@ offer it within a day.
 
 ## Install
 
-Requirements: Ubuntu 24.04+, Debian 12+, Fedora or Arch Linux (or a distribution based on them), a `llama-server` binary from
-[llama.cpp](https://github.com/ggml-org/llama.cpp), and a systemd **system** service that runs it. Live GPU stats
-need an AMD GPU (amdgpu driver).
+Requirements: Ubuntu 24.04+, Debian 12+, Fedora or Arch Linux (or a distribution based on them). Live GPU stats need an
+AMD GPU (amdgpu driver).
 
-The app manages an existing service; it does not create one. If you have none, create
-`/etc/systemd/system/llama-server.service` with your own user name:
+You do not need to install [llama.cpp](https://github.com/ggml-org/llama.cpp) or write a systemd unit first. When the app
+opens for the first time, **Set up** adds what is missing:
 
-```ini
-[Unit]
-Description=llama.cpp server
-After=network-online.target
-Wants=network-online.target
+- No `llama-server`: it downloads the newest official Vulkan build (x64 or arm64) from llama.cpp's GitHub releases, checks
+  it against the published SHA-256, and puts it in `~/.local/state/llama-xui/llama.cpp`. It works with AMD, Intel and NVIDIA
+  cards through your Vulkan driver, and on the processor without one. The app does not update it afterwards.
+- No service: it creates and enables `/etc/systemd/system/llama-server.service`, which runs as your user.
 
-[Service]
-User=YOUR_USER
-ExecStart=/usr/local/bin/llama-server --host 127.0.0.1 --port 8080
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-then `sudo systemctl daemon-reload && sudo systemctl enable llama-server`. Setup (below) replaces `ExecStart` with the
-app's own entry point through a drop-in; the unit file itself is not edited.
+An existing service or `llama-server` is used as it is; an existing unit file is never edited. To use your own build (CUDA or ROCm,
+say), run `llama-xui setup --binary /full/path/to/llama-server`.
 
 Download the package for your system from the [latest release](https://github.com/andr3ytd/llm-server-xui/releases/latest)
 and install it from the folder you saved it in.
@@ -208,12 +197,11 @@ sudo semanage fcontext -a -t bin_t "/full/path/to/llama-server" && sudo restorec
 ```
 
 Start "Llama Server" from the app grid. Until the service uses this app, it opens on a **getting started** screen:
-"Set up" shows the system password prompt (pkexec), writes the drop-in and a sudoers rule that lets your user
+"Set up" installs what is missing (above), shows the system password prompt (pkexec), writes the drop-in and a sudoers rule that lets your user
 `start|stop|restart` this one service without a password, then you pick a model to load. `llama-xui setup` does the same
 in a terminal, and `llama-xui setup --dry-run` only prints the plan. The development copy never shows this screen.
 
-If `llama-server` is not on the service's `PATH`, set its full path as `binary` in `~/.config/llama-xui/launch-config.json`,
-for example `["/opt/llama.cpp/llama-server"]`.
+Setup saves the full path of `llama-server` as `binary` in `~/.config/llama-xui/launch-config.json`, for example `["/opt/llama.cpp/llama-server"]`.
 
 ## Switch over from the old folder
 
@@ -235,7 +223,7 @@ Only for people who ran the earlier `llm-server-xui` scripts from a folder; new 
 llama-xui setup --undo      # restores the previous drop-in (saved as xui.conf.pre-llama-xui) and removes /etc/sudoers.d/llama-xui
 ```
 
-then Restart (or `sudo systemctl restart llama-server`). The service uses `run-llama.sh` in the old folder again,
+A service that setup created is removed as well. Otherwise, Restart (or `sudo systemctl restart llama-server`). The service uses `run-llama.sh` in the old folder again,
 with the old folder's own `config.json`, `launch.args` etc., which were never modified. Changes made in the new app
 afterwards are not in the old folder. (The old `/etc/sudoers.d/llama-ctl`, if present, is never touched.)
 
@@ -253,7 +241,7 @@ Your settings (`~/.config/llama-xui`), state (`~/.local/state/llama-xui`) and, i
 
 ```
 llama-xui [--hidden]               open the app (--hidden: start in the tray)
-llama-xui setup [--undo] [--dry-run] [--from DIR] [--use sudo|pkexec]
+llama-xui setup [--undo] [--dry-run] [--binary FILE] [--from DIR] [--use sudo|pkexec]
 llama-xui ctl start|stop|restart|status
 llama-xui service-run              systemd entry point; refuses to run outside the service
 ```

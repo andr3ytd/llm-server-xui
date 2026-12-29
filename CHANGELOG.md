@@ -2,6 +2,19 @@
 
 Notable changes in each version. The app shows these notes before it installs an update.
 
+## 1.7.0
+
+### Added
+
+- Setup now works on a computer that has no model server yet. It creates the background service for you, and when
+  `llama-server` is missing it downloads an official llama.cpp build (Vulkan, for AMD, Intel and NVIDIA cards).
+- `llama-xui setup --binary FILE` uses a `llama-server` you already have.
+
+### Fixed
+
+- Start, in the window or the tray menu, opens the setup when it is not finished, instead of failing with a message about the
+  service's entry point.
+
 ## 1.6.0
 
 ### Added

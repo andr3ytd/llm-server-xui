@@ -216,15 +216,16 @@
   <h1 id="gsTitle">Set up Llama Server</h1>
   <p class="mute" id="gsLead"></p>
   <div class="card" id="gsSetup">
-    <ul><li>Your models stay where they are, and your current settings are kept.</li>
-      <li>The server keeps running. Nothing restarts until you load a model.</li>
-      <li>Your system asks for your password once. The prompt mentions <span class="mono">/bin/sh</span>, which runs the changes listed below.</li></ul>
-    <button id="gsGo" class="go">Set up</button>
+    <ul><li id="gsDl" hidden>Downloads <span class="mono">llama-server</span>, the program that runs the models, from llama.cpp's official releases on GitHub (about 30 MB).</li>
+      <li id="gsNew" hidden>Creates a background service that starts with your computer. No model loads until you choose one.</li>
+      <li id="gsKeep">Your models stay where they are, and your current settings are kept.</li>
+      <li id="gsRun">The server keeps running. Nothing restarts until you load a model.</li>
+      <li id="gsPw">Your system asks for your password once. The prompt mentions <span class="mono">/bin/sh</span>, which runs the changes listed below.</li></ul>
+    <div class="lcbar"><button id="gsGo" class="go">Set up</button><button id="gsAnyway">Not now</button></div>
     <details><summary>What will change</summary><pre id="gsDetails"></pre></details></div>
   <div class="card" id="gsModel" hidden>
     <label for="gsSel" class="mute" style="display:block;margin-bottom:6px">Model</label><select id="gsSel"></select>
     <div class="lcbar"><button id="gsLoad" class="go">Load model</button><button id="gsSkip">Not now</button></div></div>
-  <div class="card" id="gsNone" hidden><button id="gsAnyway">Open dashboard</button></div>
   <p id="gsErr" role="alert"></p>
 </div></main>
 <div class="shell">
@@ -395,6 +396,7 @@ async function ctl(action) {
   [bStart, bStop, bRestart].forEach(b => b.disabled = true);
   toast(action + '…');
   const r = await api('/api/service/' + action, { method: 'POST', headers: { 'X-XUI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ model: action === 'stop' ? null : modelSel.value }) });
+  if (r.setup) { $('toast').style.display = 'none'; return gsOpen(); }
   toast(r.ok ? 'Done: ' + action : 'Failed: ' + r.message);
   refresh();
 }
@@ -414,29 +416,38 @@ bStart.onclick = () => ctl('start'); bStop.onclick = () => ctl('stop'); bRestart
 // ---------- Getting started (one-time setup, then first model) ----------
 let gsStep = null, gsDismissed = false;
 const POST = { method: 'POST', headers: { 'X-XUI': '1', 'Content-Type': 'application/json' } };
-function gsShow(step, service) {
+function gsPaint(r) {
+  $('gsDetails').textContent = r.details;
+  $('gsDl').hidden = !r.download; $('gsNew').hidden = !r.create; $('gsKeep').hidden = $('gsRun').hidden = r.create; $('gsPw').hidden = !r.password;
+  $('gsLead').textContent = r.create ? 'There is no model server on this computer yet. This sets one up, so the app can start it and load models. You only do this once.'
+    : r.password ? 'Connect this app to your model server so it can start it and switch models. You only do this once.'
+    : 'The llama-server program is missing, so models cannot be loaded. This installs it.';
+}
+// Start, here or in the tray, while the setup is not done
+function gsOpen() { gsDismissed = false; refresh(); }
+function gsShow(step) {
   if (step !== gsStep) {
     gsStep = step; $('gsErr').textContent = '';
-    $('gsSetup').hidden = step !== 'setup'; $('gsModel').hidden = step !== 'model'; $('gsNone').hidden = step !== 'none';
-    $('gsTitle').textContent = { setup: 'Set up Llama Server', model: 'Choose a model to load', none: 'No model server found' }[step] || '';
-    $('gsLead').textContent = { setup: 'Connect this app to your model server so it can start it and switch models. You only do this once.',
-      model: 'Setup is done. Loading a model restarts the server, so anything using it disconnects briefly.',
-      none: 'There is no systemd service named "' + service + '" on this computer. Install llama-server as a service first, or change the service name in config.json.' }[step] || '';
-    if (step === 'setup') api('/api/setup').then(r => { $('gsDetails').textContent = r.details; if (r.state === 'running') gsWait(); });
+    $('gsSetup').hidden = step !== 'setup'; $('gsModel').hidden = step !== 'model';
+    $('gsTitle').textContent = { setup: 'Set up Llama Server', model: 'Choose a model to load' }[step] || '';
+    $('gsLead').textContent = { model: 'Setup is done. Loading a model restarts the server, so anything using it disconnects briefly.' }[step] || '';
+    if (step === 'setup') api('/api/setup').then(r => { gsPaint(r); if (r.state === 'running') gsWait(); });
   }
   document.body.dataset.view = step ? 'gs' : 'app';
 }
 function gsUpdate(s) {
   if (gsStep === 'model') return;  // stays until the user picks or skips
-  const need = s.dev || gsDismissed ? null : { needed: 'setup', 'no-service': 'none' }[s.service.setup] || null;
+  const need = s.dev || gsDismissed ? null : ['needed', 'no-service', 'no-binary'].includes(s.service.setup) ? 'setup' : null;
   if (gsStep === 'setup' && !need && s.service.setup !== 'done') return;  // systemctl hiccup: do not flip screens
   if (gsStep === 'setup' && s.service.setup === 'done') return gsPickModel();
-  gsShow(need, s.service.name);
+  gsShow(need);
 }
 async function gsWait() {
-  $('gsGo').disabled = true; $('gsGo').textContent = 'Waiting for your password…'; $('gsErr').textContent = '';
-  let r; do { await new Promise(f => setTimeout(f, 600)); try { r = await api('/api/setup'); } catch { r = { state: 'error', message: 'The app stopped responding. Close it and open it again.' }; } } while (r.state === 'running');
-  $('gsGo').disabled = false; $('gsGo').textContent = 'Set up';
+  $('gsGo').disabled = $('gsAnyway').disabled = true; $('gsGo').textContent = 'Setting up…'; $('gsErr').textContent = '';
+  let r; do { await new Promise(f => setTimeout(f, 600)); try { r = await api('/api/setup'); } catch { r = { state: 'error', message: 'The app stopped responding. Close it and open it again.' }; }
+    if (r.state === 'running') $('gsGo').textContent = r.percent != null ? 'Downloading… ' + r.percent + '%' : r.download || !r.password ? 'Setting up…' : 'Waiting for your password…';
+  } while (r.state === 'running');
+  $('gsGo').disabled = $('gsAnyway').disabled = false; $('gsGo').textContent = 'Set up';
   if (r.state === 'done') return refresh();
   $('gsErr').textContent = r.message;
 }

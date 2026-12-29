@@ -718,10 +718,20 @@ def endpoints(argv, port, props):
 
 
 # ---------- status ----------
+def _has_binary():
+    from . import setup
+    try:
+        return bool(setup.binary(P))
+    except (OSError, ValueError):
+        return True   # unreadable settings are another problem, with its own message
+
+
 def get_status():
     si = service_info()
     argv = cmdline(si["pid"]) if si["pid"] else []
     port = running_port(argv)
+    if si.get("setup") == "done" and not (MODE["dev"] or MODE["legacy"]) and not _has_binary():
+        si["setup"] = "no-binary"
     st = {"service": si, "state": "stopped", "props": None, "slots": None, "gpus": get_gpus(),
           "requests": [], "api": f"http://{CFG.get('api_host', '127.0.0.1')}:{port}"}
     if si["active"] == "active":
@@ -1070,16 +1080,26 @@ def select_model_ok(path):
     return real.lower().endswith(".gguf") and os.path.isfile(real) and any(real.startswith(r + os.sep) for r in roots)
 
 
-_SETUP, _SETUP_LOCK = {"state": "idle", "message": ""}, threading.Lock()   # idle | running | done | error
+# state: idle | running | done | error; while running, percent is set during the llama.cpp download
+_SETUP, _SETUP_LOCK = {"state": "idle", "message": "", "percent": None}, threading.Lock()
 
 
 def setup_get():
     from . import setup
+    d = svc.show(SERVICE)
+    state = svc.setup_state(d)
     try:
-        details = setup.describe(setup.gui_plan(SERVICE, P), False)
+        download = not setup.binary(P, d.get("ExecStart", ""))
+    except (OSError, ValueError):
+        download = False
+    try:
+        details = "" if state == "done" else setup.describe(setup.gui_plan(SERVICE, P, state == "no-service"), False)
     except SystemExit as e:
         details = str(e)
-    return {**_SETUP, "service": SERVICE, "details": details}
+    if download:
+        details = setup.describe_download(P) + "\n" + details
+    return {**_SETUP, "service": SERVICE, "details": details.strip(), "create": state == "no-service", "download": download,
+            "password": state != "done"}
 
 
 def setup_start():
@@ -1091,12 +1111,15 @@ def setup_start():
     with _SETUP_LOCK:
         if _SETUP["state"] == "running":
             return {"ok": True, "message": ""}
-        _SETUP.update(state="running", message="")
+        _SETUP.update(state="running", message="", percent=None)
 
     def work():
         try:
+            setup.provide_binary(P, SERVICE, lambda percent: _SETUP.update(percent=percent))
+            _SETUP["percent"] = None
             write_launch()  # the new entry point needs a command to run, even if the next start is a reboot
-            r = setup.gui_apply(SERVICE, P)
+            done = svc.setup_state(svc.show(SERVICE)) == "done"      # only llama-server was missing: no password needed
+            r = {"ok": True, "message": ""} if done else setup.gui_apply(SERVICE, P)
         except Exception as e:
             r = {"ok": False, "message": str(e)}
         _SETUP.update(state="done" if r["ok"] else "error", message=r["message"])
@@ -1110,8 +1133,8 @@ def control(action, model=None, runner=None, keep_idle=False):
         return {"ok": False, "message": "bad action"}
     if action != "stop":
         if not service_info()["wrapper"]:
-            return {"ok": False, "message": "The service does not use this app's entry point yet, so model and "
-                    "settings changes would not apply. Finish the setup in the Llama Server window, or run: llama-xui setup"}
+            return {"ok": False, "setup": True, "message": "The model server is not set up yet. "
+                    "Press Set up in the Llama Server window, or run in a terminal: llama-xui setup"}
         if model:
             err = select_model(model)
             if err:

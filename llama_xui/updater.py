@@ -138,8 +138,8 @@ def check():
     return get()
 
 
-def download(pkg, folder):
-    """Fetch the package into folder and verify it. Returns its path."""
+def download(pkg, folder, max_size=None, progress=lambda percent: _S.update(progress=percent)):
+    """Fetch the package into folder and verify it. Returns its path. Also used by llamacpp.py."""
     shutil.rmtree(folder, ignore_errors=True)   # ours alone: leftovers of an earlier update
     os.makedirs(folder, mode=0o700)
     path, h, done = os.path.join(folder, pkg["name"]), hashlib.sha256(), 0
@@ -147,11 +147,11 @@ def download(pkg, folder):
         total = int(r.headers.get("Content-Length") or 0)
         while chunk := r.read(65536):
             done += len(chunk)
-            if done > MAX_SIZE:
+            if done > (max_size or MAX_SIZE):
                 raise OSError("the download is unexpectedly large")
             h.update(chunk)
             f.write(chunk)
-            _S["progress"] = min(100, done * 100 // total) if total else 0
+            progress(min(100, done * 100 // total) if total else 0)
     if h.hexdigest() != pkg["sha256"]:
         raise OSError("the downloaded file does not match its published checksum")
     return path

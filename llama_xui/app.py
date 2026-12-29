@@ -444,6 +444,9 @@ class App(Gtk.Application):
             n = Gio.Notification.new(TITLE)
             n.set_body("Server %s requested." % action)
             self.send_notification("ctl", n)
+        elif res.get("setup") and self.window and self.webview:
+            self.raise_window()
+            self.webview.run_javascript("gsOpen()", None, None)
         else:
             self._error(res["message"])
         self._tick()

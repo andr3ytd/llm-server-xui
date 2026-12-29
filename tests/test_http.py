@@ -76,7 +76,9 @@ class Http(TmpCase):
         from llama_xui import setup
         calls = []
         self.addCleanup(backend._SETUP.update, state="idle", message="")
-        with mock.patch.object(setup, "gui_apply", lambda *a, **k: calls.append(a) or {"ok": False, "message": "cancelled"}):
+        other = {"LoadState": "loaded", "ExecStart": "path=/x/run-llama.sh"}
+        with mock.patch.object(setup, "gui_apply", lambda *a, **k: calls.append(a) or {"ok": False, "message": "cancelled"}), \
+                mock.patch.object(svc, "show", lambda *a, **k: other), mock.patch.object(setup, "find_binary", lambda *a, **k: ["/x/llama-server"]):
             self.assertEqual(self.req("POST", "/api/setup")[0], 403)
             self.assertEqual(calls, [])
             self.assertTrue(json.loads(self.req("POST", "/api/setup", {"X-XUI": "1"})[1])["ok"])

@@ -14,6 +14,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 
 import gi
 
@@ -71,7 +72,7 @@ for theme in ("light", "dark"):
               (theme + "-models", PAGE % "models"), (theme + "-configure", "document.querySelector('[data-cfg]').click()"),
               (theme + "-find", "$('cfgDlg').close();" + PAGE % "find"), (theme + "-settings", "paintTheme();" + PAGE % "settings"),
               (theme + "-settings-end", "document.querySelectorAll('#t-settings details').forEach(d => d.open = true); scrollTo(0,1e6)")]
-STEPS += [("light-setup", "document.documentElement.dataset.theme='light'; gsUpdate=()=>{}; gsShow('setup','llama-server')")]
+STEPS += [("light-setup", "document.documentElement.dataset.theme='light'; gsUpdate=()=>{}; gsShow('setup')")]
 STEPS += [("light-setup-update", ""), ("light-update", "gsShow(null); go('activity')")]
 STEPS += [("light-idle", "")]
 STEPS += [("light-dialog", "$('ldOld').textContent='Model A'; $('ldNew').textContent='Model B'; $('loadDlg').showModal()")]
@@ -147,6 +148,13 @@ if a.only == "readme":   # docs/screenshot.webp: sample data only, nothing from 
     backend.get_models = lambda: {"groups": [{"files": [{"path": demo, "name": os.path.basename(demo), "size": 2489757856, "mmproj": False}]}], "loaded_path": demo}
     backend.get_events = lambda: {"events": [], "total": 0, "days": 7}
     backend.journal_lines = lambda n: []
+if a.only.startswith("fresh"):   # a computer with neither a service nor llama-server
+    unit = {"LoadState": "not-found", "ActiveState": "inactive"}
+    setup.find_binary = lambda *_a, **_k: None
+    STEPS = [("fresh-setup", "document.documentElement.dataset.theme='light'"), ("fresh-setup-dark", "document.documentElement.dataset.theme='dark'; document.querySelector('#gsSetup details').open = true"),
+             ("fresh-later", "$('gsAnyway').click()"), ("fresh-start", "bStart.click()"),
+             ("fresh-progress", "$('gsGo').click()")]
+    setup.provide_binary = lambda _p, _s, progress: (progress(42), time.sleep(60))
 STEPS = [s for s in STEPS if re.search(a.only, s[0])]
 keep = []
 unit_idle, real_status = [False], backend.get_status
