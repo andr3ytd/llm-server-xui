@@ -123,7 +123,8 @@ class Explaining(TmpCase):
     def test_port_owner(self):
         with socket.socket() as k:
             k.bind(("127.0.0.1", 0)); k.listen()
-            self.assertTrue(trouble.port_owner(k.getsockname()[1]))
+            with open("/proc/self/comm") as f:
+                self.assertEqual(trouble.port_owner(k.getsockname()[1]), f.read().strip())
             p = k.getsockname()[1]
         self.assertIsNone(trouble.port_owner(p))
 

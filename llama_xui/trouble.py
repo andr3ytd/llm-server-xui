@@ -10,7 +10,6 @@ import glob
 import json
 import os
 import re
-import subprocess
 import time
 
 from . import startup
@@ -60,14 +59,26 @@ def note_start(paths):
 
 
 # ---------- why ----------
-def port_owner(port, run=subprocess.run):
+def port_owner(port, proc="/proc"):
     """Name of the program listening on this port: "" when it belongs to another user, None when nobody listens."""
-    try:
-        out = run(["ss", "-H", "-ltnp", "sport = :%d" % port], capture_output=True, text=True, timeout=5).stdout
-    except (OSError, subprocess.SubprocessError):
+    inodes = set()
+    for f in ("/net/tcp", "/net/tcp6"):
+        try:
+            with open(proc + f) as h:
+                rows = [l.split() for l in h.readlines()[1:]]
+        except OSError:
+            continue
+        inodes |= {"socket:[%s]" % r[9] for r in rows if r[3] == "0A" and int(r[1].rsplit(":", 1)[1], 16) == port}   # 0A: listening
+    if not inodes:
         return None
-    m = re.search(r'users:\(\("([^"]+)"', out)
-    return m.group(1) if m else "" if out.strip() else None
+    for fd in glob.glob(proc + "/[0-9]*/fd/*"):
+        try:
+            if os.readlink(fd) in inodes:
+                with open("%s/%s/comm" % (proc, fd.split("/")[-3])) as h:
+                    return h.read().strip()
+        except OSError:
+            continue
+    return ""
 
 
 def gpu_users(proc="/proc", least=500 << 20):

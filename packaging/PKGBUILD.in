@@ -6,7 +6,7 @@ pkgdesc='Desktop app for managing a systemd llama-server'
 arch=('any')
 url='https://github.com/andr3ytd/llm-server-xui'
 license=('MIT')
-depends=('python>=3.11' 'python-gobject' 'gtk3' 'webkit2gtk-4.1' 'polkit' 'sudo' 'systemd' 'xdg-utils')
+depends=('python>=3.11' 'python-gobject' 'gtk3' 'webkit2gtk-4.1' 'iproute2' 'polkit' 'sudo' 'systemd' 'xdg-utils')
 makedepends=('make')
 optdepends=('libayatana-appindicator: tray icon'
             'gnome-shell-extension-appindicator: show the tray icon in GNOME'

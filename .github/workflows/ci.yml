@@ -35,7 +35,7 @@ jobs:
           arch) pacman -Syu --noconfirm --needed base-devel python desktop-file-utils xorg-server-xvfb xorg-xauth dbus ;;
           esac
       - uses: actions/checkout@v5
-      - run: make test
+      - run: make test 2>&1 | tee /tmp/step.log
       - name: Build the package, and a newer one to update to
         run: |
           if [ ${{ matrix.kind }} = arch ]; then   # makepkg refuses to run as root
