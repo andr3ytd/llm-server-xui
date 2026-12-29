@@ -51,7 +51,7 @@ jobs:
       - name: Install, update and remove it
         run: |
           case ${{ matrix.kind }} in deb) P='*.deb' ;; rpm) P='*.rpm' ;; arch) P='*.pkg.tar.zst' ;; esac
-          tests/package_test.sh ${{ matrix.kind }} dist/$P /tmp/newer/$P
+          tests/package_test.sh ${{ matrix.kind }} dist/$P /tmp/newer/$P 2>&1 | tee /tmp/step.log
       - name: Drive the real window
         env:
           LLAMA_XUI_DEV: "1"
@@ -60,7 +60,10 @@ jobs:
           LLAMA_XUI_CONFIG_DIR: /tmp/smoke/c
           LLAMA_XUI_STATE_DIR: /tmp/smoke/s
           PYTHONPATH: .
-        run: timeout 180 xvfb-run -a dbus-run-session -- python3 -W ignore tests/gui_smoke.py
+        run: timeout 180 xvfb-run -a dbus-run-session -- python3 -W ignore tests/gui_smoke.py 2>&1 | tee /tmp/step.log
+      - name: Show why it failed on the run's summary page
+        if: failure()
+        run: test ! -e /tmp/step.log || grep -vE '^PASS|^$' /tmp/step.log | tail -n 8 | sed 's/^/::error::/'
       - uses: actions/upload-artifact@v4
         if: matrix.publish
         with:

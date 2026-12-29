@@ -8,7 +8,8 @@ step() { echo "=== $*"; }
 app() { PYTHONPATH=/usr/lib/llama-xui python3 -P -W ignore -c "$1"; }
 case $KIND in
 deb)  add() { DEBIAN_FRONTEND=noninteractive apt-get install -y "$1"; }; del() { apt-get remove -y llama-xui; } ;;
-rpm)  add() { dnf install -y "$1"; };                                    del() { dnf remove -y llama-xui; } ;;
+rpm)  add() { dnf install -y "$1"; };                                    # keep the libraries: the window test that follows needs them
+      del() { dnf remove -y --setopt=clean_requirements_on_remove=False llama-xui; } ;;
 arch) add() { pacman -U --noconfirm "$1"; };                             del() { pacman -R --noconfirm llama-xui; } ;;
 esac
 
