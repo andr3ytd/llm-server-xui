@@ -176,6 +176,15 @@ def s_external_check():
     js("location.href", lambda v: check("view stayed on local page", v.startswith("http://127.0.0.1:%d/" % backend.GUI_PORT), v))
 
 
+def s_chat():
+    opened.clear()
+    js("(chatUrl = 'http://127.0.0.1:8080/', $('bChat').click(), 1)", lambda v: None)
+
+
+def s_chat_check():
+    check("chat page opens in the default browser", opened == ["http://127.0.0.1:8080/"], opened)
+
+
 def s_confirm():
     app.webview.run_javascript("window._c = confirm('Delete?')", None, None)
 
@@ -277,6 +286,8 @@ step(500, s_trouble)
 step(500, s_storage)
 step(300, s_external)
 step(1500, s_external_check)
+step(300, s_chat)
+step(800, s_chat_check)
 step(300, s_confirm)
 step(1200, s_confirm_check)
 step(300, s_hide)

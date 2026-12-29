@@ -142,7 +142,7 @@ if a.only == "readme":   # docs/screenshot.webp: sample data only, nothing from 
               "slots": [{"is_processing": False, "n_ctx": 32768}], "requests": reqs, "selected": {"kind": "file", "value": demo},
               "gpus": [{"card": "card1", "vram_total": 16 << 30, "vram_used": int(5.2 * (1 << 30)), "gtt_used": 0, "busy": 12, "temp": 46.0,
                         "power": 38.0, "power_cap": 220.0, "sclk": 940.0}],
-              "endpoints": {"local": "http://127.0.0.1:8080/v1", "lan": None, "model": "gemma-3-4b-it-Q4_K_M", "api_key": False},
+              "endpoints": {"chat": "http://127.0.0.1:8080/", "local": "http://127.0.0.1:8080/v1", "lan": None, "model": "gemma-3-4b-it-Q4_K_M", "api_key": False},
               "dev": False, "version": backend.__version__, "update": None, "release": None}
     backend.get_status = lambda: status
     backend.get_models = lambda: {"groups": [{"files": [{"path": demo, "name": os.path.basename(demo), "size": 2489757856, "mmproj": False}]}], "loaded_path": demo}
@@ -155,6 +155,10 @@ if a.only.startswith("fresh"):   # a computer with neither a service nor llama-s
              ("fresh-later", "$('gsAnyway').click()"), ("fresh-start", "bStart.click()"),
              ("fresh-progress", "$('gsGo').click()")]
     setup.provide_binary = lambda _p, _s, progress: (progress(42), time.sleep(60))
+if a.only.startswith("chat"):   # the chat button next to the status, with its tip
+    chat_status = backend.get_status
+    backend.get_status = lambda: (lambda s: {**s, "state": "running", "endpoints": {**s["endpoints"], "chat": "http://127.0.0.1:8080/", "api_key": True}})(chat_status())
+    STEPS = [("chat-" + t, "document.documentElement.dataset.theme='%s'; go('activity'); setTimeout(() => { $('bChat').focus() }, 900)" % t) for t in ("light", "dark")]
 if a.only.startswith("downloads"):   # unfinished downloads, one of each kind
     def dl(i, name, total, done, state, **more):
         return {"id": i, "repo": "example-org/" + name.split("-Q")[0] + "-GGUF", "name": name, "total": int(total * (1 << 30)), "done": int(done * (1 << 30)),

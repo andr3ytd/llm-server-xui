@@ -41,6 +41,8 @@ See [Install](#install) to get started.
 - Pages, in the sidebar: **Activity** (speed, GPU, requests, events, journal), **Models** (load, Configure, delete),
   **Find models** (Hugging Face search and downloads), **Network** (sharing with other devices) and **Settings** (theme, startup, default model settings, and
   read-only details under Advanced). The app reopens on the last page.
+- The chat button next to the status opens llama-server's built-in chat page in the default browser. It shows while a model
+  is running, and not when the server was started with `--no-webui`.
 - Unfinished downloads are listed on the Find models page after the app is opened again. They stay paused until you press
   Resume, which continues in the folder where they began and checks the finished file's SHA-256. If the file has
   changed on Hugging Face, the app asks before starting over. Discard deletes the partial files (`*.gguf.part`). Partial

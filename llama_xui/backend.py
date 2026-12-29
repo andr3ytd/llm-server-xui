@@ -710,9 +710,20 @@ def lan_ip():
         return None
 
 
+NO_CHAT = ("--no-webui", "--no-ui")     # llama-server without its chat page
+
+
+def chat_url(argv, port):
+    """llama-server's own chat page, or None when it was started without one."""
+    if any(f in argv for f in NO_CHAT):
+        return None
+    prefix = (network.arg(argv, "--api-prefix") or "").strip("/")
+    return "http://%s:%d/%s" % (CFG.get("api_host", "127.0.0.1"), port, prefix + "/" if prefix else "")
+
+
 def endpoints(argv, port, props):
     ip = lan_ip() if network.is_shared(network.arg(argv, "--host")) else None
-    out = {"local": f"http://127.0.0.1:{port}/v1", "lan": None,
+    out = {"local": f"http://127.0.0.1:{port}/v1", "lan": None, "chat": chat_url(argv, port),
            "model": (props or {}).get("model_alias"), "api_key": bool(network.arg(argv, "--api-key") or network.arg(argv, "--api-key-file"))}
     if ip:
         out["lan"] = f"http://{ip}:{port}/v1"

@@ -9,6 +9,8 @@ Notable changes in each version. The app shows these notes before it installs an
 - **Find models** lists downloads that did not finish, also after you close and reopen the app, with how far each one got.
   **Resume** continues from there; nothing resumes by itself. **Discard** deletes what was downloaded so far, after asking.
 - A running download can be paused. This replaces Cancel.
+- A chat button next to the server's status opens llama-server's own chat page in your browser, to try the model that is
+  running.
 - A resumed file is checked against the SHA-256 that Hugging Face publishes before it is used.
 
 ### Fixed
