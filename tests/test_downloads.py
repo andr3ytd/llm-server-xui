@@ -54,7 +54,10 @@ class Hub:
                 self.wfile.flush()
                 if hub.gate:
                     hub.gate.wait(10)
-                    self.wfile.write(body[first:])
+                    try:
+                        self.wfile.write(body[first:])
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass       # the client paused and closed its side
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.srv.daemon_threads = True
         self.url = "http://127.0.0.1:%d" % self.srv.server_address[1]
@@ -153,6 +156,53 @@ class Resume(HubMixin, TmpCase):
         self.hub.gate = None
         self.resume(d)
         self.assertEqual(self.read(self.file()), self.hub.files[ONE])
+
+    def test_pause_during_a_stall_ends_paused_and_resumes(self):
+        self.hub.gate = threading.Event()
+        self.addCleanup(self.hub.gate.set)
+        with mock.patch.object(backend, "DL_TIMEOUT", 0.1):
+            rid = backend.dl_start(REPO, ONE)["id"]
+            self.wait(lambda: backend.DOWNLOADS[rid]["done"] >= MB)
+            backend.dl_pause({"id": rid})
+            self.assertTrue(self.only()["pausing"])
+            self.wait()
+        d = self.only()
+        self.assertEqual((d["state"], d["error"]), ("paused", ""))
+        self.hub.gate.set()
+        self.hub.gate = None
+        self.resume(d)
+        self.assertEqual(self.read(self.file()), self.hub.files[ONE])
+
+    def test_stall_without_pause_still_fails(self):
+        self.hub.gate = threading.Event()
+        self.addCleanup(self.hub.gate.set)
+        with mock.patch.object(backend, "DL_TIMEOUT", 0.1):
+            rid = backend.dl_start(REPO, ONE)["id"]
+            self.wait(lambda: backend.DOWNLOADS[rid]["done"] >= MB)
+            self.wait()
+        d = self.only()
+        self.assertEqual(d["state"], "error")
+        self.assertIn("timed out", d["error"])
+        self.assertNotIn("pausing", d)
+
+    def test_damaged_file_is_an_error_even_when_pause_was_requested(self):
+        d = self.cut_off()
+        with open(self.file() + ".part", "r+b") as f:
+            f.write(b"garbage")
+        real = backend.dl_check
+
+        def damaged_and_pause(rec, part, want):
+            try:
+                real(rec, part, want)
+            except OSError:
+                backend.dl_pause({"id": rec["id"]})
+                raise
+
+        with mock.patch.object(backend, "dl_check", damaged_and_pause):
+            self.resume(d)
+        d = self.only()
+        self.assertEqual(d["state"], "error")
+        self.assertIn("damaged", d["error"])
 
     def test_split_model(self):
         self.hub.cut = MB
