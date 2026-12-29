@@ -15,6 +15,8 @@ Notable changes in each version. The app shows these notes before it installs an
 
 ### Fixed
 
+- The Copy path and Open in Files tooltips in folder headings now appear below the buttons, instead of being hidden by
+  the page header.
 - When a file changed on Hugging Face after its download was interrupted, the app no longer joins the old and new parts
   into a broken file. It asks before starting over.
 

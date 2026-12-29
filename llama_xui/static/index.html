@@ -159,6 +159,8 @@
   .jbar { margin:8px 0 12px; } #logs { user-select:text; -webkit-user-select:text; }
   section.hide { display:none; } section .grid + .card { margin-top:16px; } #hfQ { flex:1; min-width:220px; max-width:none; } .gap { margin-top:12px; } .gap:empty { display:none; } table + .mute { margin-top:12px; } td.cp { width:28px; text-align:right; vertical-align:middle; } td.cp .ib { margin-right:-4px; }
   .grp h2 { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; font-size:14px; font-weight:600; margin:24px 0 10px; } .grp h2 .tag { margin:0; background:var(--seg); }
+  /* The sticky page header covers upward tips from these folder and path buttons. */
+  .grp h2 .ib::after { top:calc(100% + 6px); bottom:auto; }
   .toast { position:fixed; bottom:18px; right:18px; background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:16px; max-width:420px; display:none; box-shadow:var(--shadow-mid); }
   .row.head { align-items:center; flex-wrap:wrap; margin-bottom:12px; } .row.head h3 { margin:0; } .chk { display:flex; gap:6px; align-items:center; cursor:pointer; margin-right:4px; }
   .well { background:var(--well); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
