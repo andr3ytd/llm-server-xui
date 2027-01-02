@@ -117,6 +117,10 @@ class App(Gtk.Application):
             return False
         threading.Thread(target=self.server.serve_forever, daemon=True, name="http").start()
         try:
+            backend.remote_sync()
+        except Exception as e:  # network access is extra: the app opens without it
+            print("network access not started:", e, file=sys.stderr)
+        try:
             backend.write_launch()
         except Exception as e:  # e.g. launch-config missing: the page shows the problem; do not block the app
             print("launch.args not written:", e, file=sys.stderr)
@@ -561,6 +565,7 @@ class App(Gtk.Application):
             self.indicator.set_status(AppIndicator.IndicatorStatus.PASSIVE)
         if self.server:
             threading.Thread(target=self.server.shutdown, daemon=True).start()
+            backend.remote_stop()
         if self.window:
             self.window.destroy()
         self.release()

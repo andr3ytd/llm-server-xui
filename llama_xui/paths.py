@@ -36,6 +36,8 @@ class Paths:
     launch_config = property(lambda s: os.path.join(s.config_dir, "launch-config.json"))
     api_key = property(lambda s: os.path.join(s.config_dir, "api-key"))          # network.py; readable by the user only
     firewall = property(lambda s: os.path.join(s.state_dir, "firewall.json"))    # the firewall rule this app added
+    gui_password = property(lambda s: os.path.join(s.config_dir, "gui-password"))  # remote.py; a hash, readable by the user only
+    gui_firewall = property(lambda s: os.path.join(s.state_dir, "firewall-gui.json"))
     failures = property(lambda s: os.path.join(s.state_dir, "failures.json"))    # trouble.py
     model_sel = property(lambda s: os.path.join(s.state_dir, "model.sel"))
     launch_args = property(lambda s: os.path.join(s.state_dir, "launch.args"))

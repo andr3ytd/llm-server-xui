@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, network, startup
+from . import __version__, network, remote, startup
 from . import paths as paths_mod
 from . import svc, trouble, updater
 
@@ -96,8 +96,9 @@ def init(paths, gui_port=None, dev=False, legacy=False):
     GUI_PORT = int(gui_port or CFG.get("gui_port", 27184))
     MODE.update(dev=dev, legacy=legacy)
     _GMETA.clear()
+    remote_stop()
     dl_load()
-    for name in ("index.html", "favicon.svg"):
+    for name in ("index.html", "login.html", "favicon.svg"):
         static_file(name)
 
 
@@ -520,6 +521,43 @@ def get_gpus():
     return gpus
 
 
+# ---------- system RAM (on APUs such as Ryzen AI Max the models live here) ----------
+def _kib(text, key):
+    m = re.search(r"^%s:\s+(\d+) (KiB|kB|MiB)" % key, text, re.M)
+    return int(m.group(1)) << (20 if m.group(2) == "MiB" else 10) if m else 0
+
+
+def service_pids(pid, proc="/proc", cgroups="/sys/fs/cgroup"):
+    """Every process of the service pid belongs to: in router mode each model is a process of its own."""
+    m = re.search(r"^0::(/.+\.service)$", rd("%s/%d/cgroup" % (proc, pid), str) or "", re.M)
+    members = rd(cgroups + m.group(1) + "/cgroup.procs", str) if m else None
+    return [int(p) for p in members.split()] if members else [pid]
+
+
+def get_memory(pid, proc="/proc", cgroups="/sys/fs/cgroup"):
+    """System RAM in bytes. "process" and "gpu" are the model server's own: its private and shared memory, and system RAM the
+    GPU holds for it (GTT). Mapped model files are left out: they are cache that "used" does not count either. They are None when the server is not running or not readable."""
+    info = rd(proc + "/meminfo", str) or ""
+    total = _kib(info, "MemTotal")
+    out = {"total": total or None, "used": total - _kib(info, "MemAvailable") if total else None, "process": None, "gpu": None}
+    if not pid:
+        return out
+    clients = {}
+    for p in service_pids(pid, proc, cgroups):
+        status = rd("%s/%d/status" % (proc, p), str)
+        if status:
+            out["process"] = (out["process"] or 0) + _kib(status, "RssAnon") + _kib(status, "RssShmem")
+        for f in glob.glob("%s/%d/fdinfo/*" % (proc, p)):
+            t = rd(f, str)
+            cid = t and re.search(r"^drm-client-id:\s+(\d+)", t, re.M)
+            if cid:   # the same GPU client can be open on several descriptors
+                dev = re.search(r"^drm-pdev:\s+(\S+)", t, re.M)
+                clients[(dev and dev.group(1), cid.group(1))] = _kib(t, "drm-memory-gtt")
+    if clients:
+        out["gpu"] = sum(clients.values())
+    return out
+
+
 # ---------- request timings from journal ----------
 _T = {"at": 0, "data": []}
 _TL = threading.Lock()
@@ -747,6 +785,7 @@ def get_status():
     if si.get("setup") == "done" and not (MODE["dev"] or MODE["legacy"]) and not _has_binary():
         si["setup"] = "no-binary"
     st = {"service": si, "state": "stopped", "props": None, "slots": None, "gpus": get_gpus(),
+          "memory": get_memory(si["pid"]),
           "requests": [], "api": f"http://{CFG.get('api_host', '127.0.0.1')}:{port}"}
     if si["active"] == "active":
         code, _ = http_json("/health", port=port)
@@ -1511,6 +1550,7 @@ def dl_pause(body):
 BODY_POST = {"/api/hf/download": lambda b: dl_start(b.get("repo", ""), b.get("path", "")), "/api/hf/pause": dl_pause,
              "/api/hf/resume": lambda b: dl_resume(int(b.get("id", 0)), b.get("restart") is True),
              "/api/hf/discard": lambda b: dl_discard(int(b.get("id", 0))),
+             "/api/remote": lambda b: remote_set(b), "/api/remote/firewall": lambda b: remote_firewall(b),
              "/api/trouble": trouble_post, "/api/network": network_set, "/api/network/key": lambda _b: network_key(), "/api/network/firewall": network_firewall,
                 "/api/network/apply": lambda _b: control("restart", keep_idle=True)}
 
@@ -1528,6 +1568,9 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(b)
+
+    def _save_launch(self, scope, values):
+        return launch_save(scope, values)
 
     def _host_ok(self):  # DNS-rebinding guard
         h = self.headers.get("Host") or ""
@@ -1553,6 +1596,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, settings_get())
             if path == "/api/network":
                 return self._send(200, network_get())
+            if path == "/api/remote":
+                return self._send(200, remote_get())
             if path == "/api/update":
                 return self._send(200, updater.get())
             if path == "/api/launch":
@@ -1601,7 +1646,7 @@ class H(BaseHTTPRequestHandler):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n))
-                fn = launch_save if self.path == "/api/launch" else launch_preview
+                fn = self._save_launch if self.path == "/api/launch" else launch_preview
                 return self._send(200, fn(body.get("scope") or "", body.get("values") or {}))
             except Exception as e:
                 return self._send(200, {"ok": False, "message": str(e), "cmd": ""})
@@ -1627,6 +1672,184 @@ class H(BaseHTTPRequestHandler):
                 pass
             return self._send(200, control(m.group(1), model))
         self._send(404, {"error": "not found"})
+
+
+# ---------- this app's page for other devices, behind a password (remote.py) ----------
+AUTH = remote.Auth()
+_REMOTE = {"server": None, "error": ""}
+_RFW = network.Cache(20)
+COOKIE = "xui_session"
+# What another device may post, besides /api/service/*. Anything else opens something on this computer's screen, asks for
+# its password or decides who may connect, and a new endpoint stays local until it is added here.
+REMOTE_POSTS = ("/api/launch", "/api/launch/preview", "/api/models/delete", "/api/hf/download", "/api/hf/pause",
+                "/api/hf/resume", "/api/hf/discard", "/api/trouble", "/api/network", "/api/network/key",
+                "/api/network/apply", "/api/settings", "/api/update/check")
+# These can make llama-server run commands or write files, which is more than controlling it.
+LOCAL_FIELDS = ("extra", "slot_save_path")
+_RLOCK = threading.RLock()      # one start or stop of the listener at a time
+
+
+def _locked(fn):
+    def run_locked(*args):
+        with _RLOCK:
+            return fn(*args)
+    return run_locked
+
+
+def remote_port():
+    return int(CFG["remote_port"]) if "remote_port" in CFG else GUI_PORT + 100
+
+
+class RemoteH(H):
+    """The same page and API for another device: nothing but the sign-in page without a password."""
+    timeout = 30            # a device that stops sending does not hold a thread
+
+    def _host_ok(self):
+        return remote.local_client(self.client_address[0]) and remote.local_host_header(self.headers.get("Host"))
+
+    def _token(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == COOKIE:
+                return value
+        return ""
+
+    def _cookie(self, value, age):
+        self._extra = "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict" % (COOKIE, value, age)
+
+    def end_headers(self):
+        if getattr(self, "_extra", None):
+            self.send_header("Set-Cookie", self._extra)
+        self.send_header("X-Frame-Options", "DENY")
+        super().end_headers()
+
+    def _send(self, code, body, ctype="application/json"):
+        if self.path.split("?")[0] == "/api/status" and code == 200:
+            body = dict(body, endpoints=remote_endpoints(body["endpoints"], self.headers.get("Host")))
+        elif ctype.startswith("text/html") and body == static_file("index.html"):
+            body = body.replace(b"<body", b"<body data-remote", 1)
+        super()._send(code, body, ctype)
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(403, {"error": "forbidden"})
+        path = self.path.split("?")[0]
+        if not AUTH.valid(self._token()) and path not in ("/favicon.svg", "/favicon.ico"):
+            if path in ("/", "/index.html"):
+                return self._send(200, static_file("login.html"), "text/html; charset=utf-8")
+            return self._send(401, {"error": "sign in first"})
+        super().do_GET()
+
+    def do_POST(self):
+        if not self._host_ok() or self.headers.get("X-XUI") != "1":
+            return self._send(403, {"error": "forbidden"})
+        if self.path == "/login":
+            return self._login()
+        if not AUTH.valid(self._token()):
+            return self._send(401, {"error": "sign in first"})
+        if self.path == "/logout":
+            AUTH.logout(self._token())
+            self._cookie("", 0)
+            return self._send(200, {"ok": True})
+        if self.path not in REMOTE_POSTS and not re.fullmatch(r"/api/service/\w+", self.path):
+            return self._send(403, {"ok": False, "message": "This can only be done on the server computer."})
+        super().do_POST()
+
+    def _save_launch(self, scope, values):
+        c = load_lc()
+        old = c["models"].get(scope, {}) if scope else c["defaults"]
+        for k in LOCAL_FIELDS:
+            if not (scope and FBY[k].get("global")) and str(values.get(k) or "").strip() != str(old.get(k) or "").strip():
+                raise ValueError("%s can only be changed on the server computer." % FBY[k]["label"])
+        return launch_save(scope, values)
+
+    def _login(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 4096:
+                raise ValueError
+            token = AUTH.login(P.gui_password, json.loads(self.rfile.read(n))["password"], self.client_address[0])
+        except remote.Locked as e:
+            return self._send(429, {"ok": False, "message": str(e)})
+        except (ValueError, KeyError, TypeError):
+            return self._send(400, {"ok": False, "message": "Enter the password."})
+        if not token:
+            return self._send(403, {"ok": False, "message": "Wrong password."})
+        self._cookie(token, remote.SESSION_SECONDS)
+        self._send(200, {"ok": True})
+
+
+def remote_endpoints(ep, host):
+    """llama-server's chat page is reachable from the other device only when the model server is shared too."""
+    chat, local = ep.get("chat"), "http://%s:" % CFG.get("api_host", "127.0.0.1")
+    if chat and ep.get("lan") and chat.startswith(local):
+        name = (host or "").rsplit(":", 1)[0]
+        chat = "http://%s:%s" % (name, chat[len(local):])
+    else:
+        chat = None
+    return dict(ep, chat=chat)
+
+
+@_locked
+def remote_sync():
+    """Start or stop the network listener to match the settings."""
+    want = CFG.get(remote.KEY) is True and remote.has_password(P.gui_password)
+    _REMOTE["error"] = ""
+    if not want:
+        return remote_stop()
+    if _REMOTE["server"]:
+        return
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", remote_port()), RemoteH)
+    except OSError as e:
+        _REMOTE["error"] = "Port %d cannot be used (%s)." % (remote_port(), e.strerror or e)
+        return
+    threading.Thread(target=srv.serve_forever, daemon=True, name="http-remote").start()
+    _REMOTE["server"] = srv
+
+
+@_locked
+def remote_stop():
+    AUTH.clear()
+    srv, _REMOTE["server"] = _REMOTE["server"], None
+    if srv:
+        srv.shutdown()
+        srv.server_close()
+
+
+def remote_get():
+    srv = _REMOTE["server"]
+    port = srv.server_address[1] if srv else remote_port()
+    nets, name = _NETS.get("", lambda: (network.interfaces(), network.local_name()))
+    hosts = ([name] if name else []) + [n["ip"] for n in nets]
+    return {"enabled": CFG.get(remote.KEY) is True, "listening": bool(srv), "has_password": remote.has_password(P.gui_password),
+            "error": _REMOTE["error"], "port": port, "urls": ["http://%s:%d" % (h, port) for h in hosts],
+            "public": any(n["public"] for n in nets),
+            "firewall": _RFW.get(port, lambda: network.firewall(P.gui_firewall, port, nets))}
+
+
+@_locked
+def remote_set(body):
+    """{"enabled": bool, "password": str}; what is present changes, at once."""
+    if not body or any(k not in ("enabled", "password") for k in body) or not isinstance(body.get("enabled", False), bool):
+        raise ValueError("Unknown network setting")
+    if "password" in body:
+        remote.set_password(P.gui_password, body["password"])
+        AUTH.clear()
+    if "enabled" in body:
+        if body["enabled"] and not remote.has_password(P.gui_password):
+            raise ValueError("Set a password first")
+        startup.save_config_key(P, remote.KEY, body["enabled"])
+        CFG[remote.KEY] = body["enabled"]
+    remote_sync()
+    return {"ok": True, "message": _REMOTE["error"], **remote_get()}
+
+
+def remote_firewall(body):
+    try:
+        return network.firewall_change(P.gui_firewall, body.get("open") is True, remote_port(), network.interfaces())
+    finally:
+        _RFW.clear()
 
 
 def make_server(port):

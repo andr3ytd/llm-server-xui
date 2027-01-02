@@ -113,6 +113,13 @@
   #ntOn > .card { margin-bottom:16px; } #t-network h4 { margin:20px 0 4px; font-size:14px; font-weight:600; } #t-network [hidden] { display:none; } .tips { margin:8px 0 0; padding-left:18px; } .tips li { margin:6px 0; } td.k { width:190px; color:var(--mute); }
   #keyVal { display:block; margin-top:2px; font-size:14px; } .set .lcbar { flex:none; }
   @media (max-width:680px) { #keyRow { flex-wrap:wrap; } }
+  /* this app on other devices */
+  #rmCard, #rmOut { margin-bottom:16px; } #rmForm input { width:260px; max-width:100%; } #rmForm .lcbar { flex-wrap:wrap; justify-content:flex-end; }
+  @media (max-width:680px) { #rmForm { flex-wrap:wrap; } }
+  @media (max-width:480px) { #t-network .set { flex-wrap:wrap; } #t-activity table.gap { display:block; overflow-x:auto; } }
+  /* opened from another device: hide what only works on the server computer */
+  body[data-remote] :is([data-open], #rmCard, #fwCard, #upd, #relGo, #gsGo) { display:none !important; }
+  body:not([data-remote]) #rmOut { display:none; }
   /* folding panels */
   details.fold > summary { display:flex; align-items:center; gap:8px; min-height:36px; cursor:pointer; list-style:none; } details.fold > summary::-webkit-details-marker { display:none; }
   details.fold > summary::before { content:""; width:12px; height:12px; flex:none; background:var(--chev) center/12px no-repeat; transform:rotate(-90deg); transition:transform .15s; } details.fold[open] > summary::before { transform:none; }
@@ -121,6 +128,7 @@
   details.fold > summary .path { margin-left:auto; color:var(--mute); overflow-wrap:anywhere; text-align:right; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; }
   .grid.four { grid-template-columns:repeat(4,minmax(0,1fr)); } @media (max-width:900px) { .grid.four { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:480px) { .grid.four { grid-template-columns:minmax(0,1fr); } }
   /* card: Maia = rounded-2xl, ring-1 foreground/10, 24px padding */
   .card { background:var(--card); border-radius:16px; padding:20px 24px; border:.6px solid var(--hair); box-shadow:var(--shadow-low); }
   section > .card, .grp > .card { margin-bottom:16px; } .grid + .card, .grid + .grid, .grid.gap { margin-top:16px; }
@@ -258,6 +266,7 @@
     <button id="bStop" class="stop">Stop</button>
   </header>
   <div class="card" id="dev" style="display:none;margin-bottom:16px"><b>Development copy.</b> The server buttons here control the <b>real</b> llama-server service, not a test instance. Model and launch settings are this copy's own; the service reads the installed app's.</div>
+  <div class="card" id="rmSetup" role="status" style="margin-bottom:16px" hidden>Finish the setup on the server computer. The model server cannot be used until then.</div>
   <div class="card" id="tr" role="alert" hidden><h3 id="trTitle"></h3><p id="trText"></p><p class="mute" id="trNote"></p>
     <div class="lcbar"><button class="go" id="trRetry">Try again</button><button id="trPort">Use another port</button><button id="trCfg">Model settings</button><button id="trStop">Stop trying</button><button id="trHide">Dismiss</button></div></div>
 
@@ -270,11 +279,13 @@
       <div class="card"><h3>Prompt processing</h3><div class="big"><span id="pTps">–</span> <small>tok/s</small></div><div class="mute" id="pSub"></div></div>
       <div class="card"><h3>Slot</h3><div class="big" id="slot">–</div><div class="mute" id="slotSub"></div></div>
     </div>
-    <div class="grid gap">
+    <div class="grid four gap">
       <div class="card"><h3>Context (last request)</h3><div class="big"><span id="ctxUsed">–</span> <small>/ <span id="ctxMax">–</span> tokens</small></div>
         <div class="bar" id="ctxBar"><i style="width:0"></i></div><div class="mute" id="ctxSub"></div></div>
       <div class="card"><h3>GPU VRAM</h3><div class="big"><span id="vUsed">–</span> <small>/ <span id="vTot">–</span></small></div>
         <div class="bar" id="vBar"><i style="width:0"></i></div><div class="mute" id="vSub"></div></div>
+      <div class="card"><h3>System RAM</h3><div class="big"><span id="rUsed">–</span> <small>/ <span id="rTot">–</span></small></div>
+        <div class="bar" id="rBar"><i style="width:0"></i></div><div class="mute" id="rSub"></div></div>
       <div class="card"><h3>GPU load</h3><div class="big"><span id="gpuBusy">–</span><small>%</small></div>
         <div class="bar" id="gBar"><i style="width:0"></i></div><div class="mute" id="gSub2"></div></div>
     </div>
@@ -304,6 +315,17 @@
   </section>
 
   <section id="t-network" class="hide">
+    <div class="card" id="rmOut"><h3>This app</h3>
+      <div class="set"><div><b>You are connected over the network</b><span class="mute">The password and firewall can only be changed on the server computer.</span></div><button id="rmLogout">Sign out</button></div></div>
+    <div class="card" id="rmCard"><h3>This app on other devices</h3>
+      <label class="set"><span><b>Open this app from my network</b><span class="mute">Check activity and control the server from another device's browser, after entering a password.</span></span><input type="checkbox" role="switch" class="sw" id="swRemote"></label>
+      <div class="set" id="rmForm"><div><b id="rmPwTitle">Password</b><span class="mute" id="rmPwNote" role="status"></span></div>
+        <div class="lcbar"><input type="password" id="rmPw" autocomplete="new-password" aria-label="New password" placeholder="At least 8 characters" minlength="8" maxlength="200"><button id="rmSave">Save password</button></div></div>
+      <div class="set" id="rmFw"><div><b id="rmFwTitle"></b><span class="mute" id="rmFwNote" role="status"></span></div><button id="rmFwGo"></button></div>
+      <div id="rmOn">
+        <h4>Open on the other device</h4>
+        <table><tbody id="rmUrls"></tbody></table>
+        <div class="mute">Anyone with the password can control the server and delete models. Traffic is not encrypted, so use this only on a network you trust, and do not reuse an important password. This app has to be running; closing the window to the tray is fine.</div></div></div>
     <div class="card"><h3>Local network</h3>
       <label class="set"><span><b>Share on my network</b><span class="mute">Lets other devices at home, like a laptop, use the model running on this computer.</span></span><input type="checkbox" role="switch" class="sw" id="swShare"></label>
       <div class="set" id="ntState"><div><b id="ntTitle"></b><span class="mute" id="ntNote" role="status"></span></div><button class="go" id="ntApply">Restart to apply</button></div></div>
@@ -327,7 +349,7 @@
           <li>Check that both devices are on the same network. Guest Wi-Fi usually keeps devices apart.</li>
           <li>Check that the server is running here, and that this computer has not gone to sleep.</li>
           <li id="tipFw">If you use a firewall, let the port in from your own network.</li></ul></details>
-      <div class="mute" id="ntSafe">Only share on a network you trust. Traffic is not encrypted, so do not use this on public Wi-Fi. Other devices can chat with the model; they cannot change or delete anything in this app.</div>
+      <div class="mute" id="ntSafe">Only share on a network you trust. Traffic is not encrypted, so do not use this on public Wi-Fi. Sharing the model lets other devices chat with it, not change or delete anything in this app.</div>
     </div>
   </section>
 
@@ -380,7 +402,12 @@ let tab = 'activity', state = 'unknown';
 const up_ = () => state === 'running' || state === 'loading';  // a model is loaded or on its way
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
-async function api(path, opts) { const r = await fetch(path, opts); return r.json(); }
+const REMOTE = document.body.hasAttribute('data-remote');  // this page is open on another device
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (REMOTE && r.status === 401) location.reload();  // signed out: back to the password
+  return r.json();
+}
 
 // ---------- Pages ----------
 const PAGES = { activity: 'Activity', models: 'Models', find: 'Find models', network: 'Network', settings: 'Settings' };
@@ -446,6 +473,8 @@ function gsShow(step) {
 function gsUpdate(s) {
   if (gsStep === 'model') return;  // stays until the user picks or skips
   const need = s.dev || gsDismissed ? null : ['needed', 'no-service', 'no-binary'].includes(s.service.setup) ? 'setup' : null;
+  $('rmSetup').hidden = !(REMOTE && need);
+  if (REMOTE && need) { if (document.body.dataset.view === 'wait') document.body.dataset.view = 'app'; return; }  // setup asks for a password there
   if (gsStep === 'setup' && !need && s.service.setup !== 'done') return;  // systemctl hiccup: do not flip screens
   if (gsStep === 'setup' && s.service.setup === 'done') return gsPickModel();
   gsShow(need);
@@ -584,10 +613,15 @@ async function refresh() {
   const ep = s.endpoints, rows = [['Base URL (this machine)', ep.local], ['Base URL (network)', ep.lan], ['Model name', ep.model]].filter(r => r[1]);
   $('eps').innerHTML = rows.map(r => `<tr><td class="mute" style="width:190px">${r[0]}</td><td class="mono">${esc(r[1])}</td><td class="cp"><button class="ib" data-tip="Copy" aria-label="Copy ${r[0]}" data-v="${esc(r[1])}">${ICON_COPY}</button></td></tr>`).join('');
   $('epNote').textContent = ep.api_key ? 'This server requires an access key. You can copy it on the Network page.' : 'No API key is required; use any placeholder value if the app asks for one.';
+  const m = s.memory || {};
+  $('rUsed').textContent = m.total ? gb(m.used) : '–'; $('rTot').textContent = m.total ? gb(m.total) : '–';
+  level($('rBar'), m.total ? m.used / m.total * 100 : 0);
+  $('rSub').textContent = m.process == null ? 'Model server is not running'
+    : 'Model server: ' + (m.gpu == null ? '' : gb(m.gpu) + ' for the GPU · ') + gb(m.process) + ' process';
   const g = s.gpus[0];
   if (g) {
     $('vUsed').textContent = gb(g.vram_used); $('vTot').textContent = gb(g.vram_total);
-    const vp = g.vram_used / g.vram_total * 100; level($('vBar'), vp); $('vSub').textContent = vp.toFixed(0) + '% used · ' + g.card + (g.gtt_used > 5e8 ? ' · +' + gb(g.gtt_used) + ' spilled to system RAM (GTT)' : '');
+    const vp = g.vram_used / g.vram_total * 100; level($('vBar'), vp); $('vSub').textContent = vp.toFixed(0) + '% used · ' + g.card + (g.gtt_used > 5e8 ? ' · +' + gb(g.gtt_used) + (g.vram_total <= 4 * 2 ** 30 ? ' in shared system RAM (GTT)' : ' spilled to system RAM (GTT)') : '');
     $('gpuBusy').textContent = g.busy ?? '–'; level($('gBar'), g.busy || 0);
     $('gSub2').textContent = [g.temp != null ? g.temp.toFixed(0) + '°C' : '', g.power != null ? g.power.toFixed(0) + (g.power_cap ? ' / ' + g.power_cap.toFixed(0) : '') + ' W' : '', g.sclk ? g.sclk.toFixed(0) + ' MHz' : ''].filter(Boolean).join(' · ');
   } else { $('vSub').textContent = 'No amdgpu VRAM info found in /sys/class/drm'; }
@@ -616,6 +650,7 @@ function launchForm(form, onchange) {
         : `<input data-k="${f.key}" value="${esc(val)}" placeholder="${scope ? 'default: ' + esc(def === '' ? 'none' : def) : (f.key === 'extra' ? 'e.g. --threads 6 --jinja' : 'not set')}">`;
       return `<label class="${f.key === 'extra' ? 'full' : ''}">${esc(f.label)}${inp}</label>`;
     }).join('');
+    if (REMOTE) form.querySelectorAll('[data-k=extra], [data-k=slot_save_path]').forEach(el => { el.readOnly = true; el.title = 'Can only be changed on the server computer'; });
     F.base = JSON.stringify(F.values()); onchange(F);
   };
   F.save = async () => {
@@ -642,7 +677,7 @@ const cfClose = () => { if (!cf.dirty() || confirm('Discard your changes to ' + 
 $('cfCancel').onclick = cfClose;
 $('cfgDlg').addEventListener('cancel', e => { e.preventDefault(); cfClose(); });  // Escape
 $('cfgDlg').addEventListener('mousedown', e => { const b = $('cfgDlg').getBoundingClientRect(); if (e.target === $('cfgDlg') && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) cfClose(); });  // backdrop
-$('cfReset').onclick = () => { $('cfForm').querySelectorAll('[data-k]').forEach(el => el.value = ''); $('cfForm').oninput(); };
+$('cfReset').onclick = () => { $('cfForm').querySelectorAll('[data-k]:not([readonly])').forEach(el => el.value = ''); $('cfForm').oninput(); };
 $('cfSave').onclick = async () => { if (await cf.save()) { $('cfgDlg').close(); if (tab === 'models') loadModels(); } };
 $('cfSaveLoad').onclick = async () => { const path = cf.scope; if (!cf.dirty() || await cf.save()) { $('cfgDlg').close(); if (tab === 'models') loadModels(); requestLoad(path); } };
 
@@ -668,7 +703,8 @@ const setHtml = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
 const copyRow = (k, v, label) => `<tr>${k ? `<td class="k">${k}</td>` : ''}<td class="mono">${esc(label || v)}</td><td class="cp"><button class="ib" data-tip="Copy" aria-label="Copy ${k || esc(v)}" data-v="${esc(v)}">${ICON_COPY}</button></td></tr>`;
 function paintNet() {
   const n = NT, needsKey = n.key || n.own_key, url = n.urls[0];
-  $('swShare').checked = n.share; $('swShare').disabled = ntBusy; $('ntOn').hidden = !n.share;
+  $('swShare').checked = n.share; $('swShare').disabled = ntBusy; $('ntOn').hidden = !n.share && !n.firewall.ours;
+  [...$('ntOn').children].forEach(c => { if (c.id !== 'fwCard') c.hidden = !n.share; });  // our open port can still be closed
   $('ntState').hidden = !n.share && !n.pending; $('ntApply').hidden = !n.pending || ntBusy;
   const [title, note] = ntBusy ? ['Applying…', 'The server is restarting. A model can take a moment to load.']
     : n.pending ? ['Restart needed', n.share === n.live ? 'The server is still using the previous settings.' : n.share ? 'The server is not shared yet.' : 'The server can still be reached from your network.']
@@ -692,7 +728,51 @@ function paintNet() {
   $('fwNote').textContent = n.public ? 'Its address is public, so people outside your home may be able to reach the server. Keep the access key on, or turn sharing off.'
     : open ? 'Devices on your network can get through the firewall.' : 'Opens port ' + n.port + ' to your own network only. Your system asks for your password.';
 }
+let RM = null, rmBusy = false;
+function paintRemote() {
+  const n = RM, on = n.enabled;
+  $('swRemote').checked = on; $('swRemote').disabled = rmBusy; $('rmSave').disabled = rmBusy;
+  $('rmPwTitle').textContent = n.has_password ? 'Change password' : 'Password';
+  $('rmPwNote').textContent = n.error || (n.has_password ? 'Changing it signs every device out.' : 'Set one to turn this on.');
+  $('rmOn').hidden = !n.listening;
+  setHtml($('rmUrls'), n.urls.map(u => copyRow('', u)).join('') || '<tr><td class="mute">No network found</td></tr>');
+  const f = n.firewall, open = f.state === 'open'; $('rmFw').hidden = !f.tool || !n.listening && !f.ours;
+  $('rmFwGo').hidden = n.public && !f.ours || open && !f.ours; $('rmFwGo').disabled = rmBusy; $('rmFwGo').textContent = open && f.ours ? 'Close port' : 'Open port…';
+  $('rmFwTitle').textContent = open ? 'Port ' + n.port + ' is open' : f.state === 'closed' ? 'The firewall blocks other devices' : 'The firewall may block other devices';
+  $('rmFwNote').textContent = n.public ? 'This computer has a public address, so the app will not open the port.' : open ? 'Devices on your network can get through the firewall.' : 'Opens port ' + n.port + ' to your own network only. Your system asks for your password.';
+}
+async function loadRemote() {
+  if (REMOTE || rmBusy) return;
+  const n = await api('/api/remote'); if (rmBusy || n.error === undefined || !n.urls) return;
+  RM = n; paintRemote();
+}
+async function rmPost(path, body) {
+  rmBusy = true; if (RM) paintRemote();
+  let r; try { r = await post(path, body); } catch (e) { r = { ok: false, message: 'The app did not respond.' }; }
+  if (r.message) toast(r.message);
+  rmBusy = false; await loadRemote(); return r;
+}
+async function rmSavePw() {
+  const password = $('rmPw').value;
+  if (password.length < 8) { toast('The password needs at least 8 characters.'); $('rmPw').focus(); return false; }
+  const r = await rmPost('/api/remote', { password });
+  if (r.ok) { $('rmPw').value = ''; toast('Password saved'); }
+  return r.ok;
+}
+$('rmSave').onclick = rmSavePw;
+$('rmPw').onkeydown = e => { if (e.key === 'Enter') rmSavePw(); };
+$('swRemote').onchange = async () => {
+  const enabled = $('swRemote').checked;
+  if (enabled && ($('rmPw').value || !RM.has_password) && !await rmSavePw()) return paintRemote();
+  const ours = RM.firewall.ours;
+  const r = await rmPost('/api/remote', { enabled });
+  if (r.ok && !enabled && ours) await rmPost('/api/remote/firewall', { open: false });
+};
+$('rmUrls').onclick = e => { const b = e.target.closest('button'); if (b) copyText(b.dataset.v, b); };
+$('rmFwGo').onclick = () => { const open = RM.firewall.state !== 'open'; $('rmFwNote').textContent = 'Waiting for your password…'; rmPost('/api/remote/firewall', { open }); };
+$('rmLogout').onclick = async () => { await post('/logout', {}); location.reload(); };
 async function loadNet(fresh) {
+  loadRemote();
   if (ntBusy) return;
   const n = await api('/api/network'); if (ntBusy || n.error) return;
   if (n.key && (fresh || !ntKey || !NT)) ntKey = (await post('/api/network/key', {})).key || '';
@@ -707,6 +787,7 @@ async function netSet(change, ask) {   // change a setting; a running server is 
     let r = await post('/api/network', change);
     if (r.ok && up) r = await post('/api/network/apply', {});
     if (!r.ok) toast(r.message);
+    else if (change.share === false && NT.firewall.ours && REMOTE) toast('Sharing is off. Close the firewall port on the server computer.');
     else if (change.share === false && NT.firewall.ours) { r = await post('/api/network/firewall', { open: false }); if (r.message) toast(r.message); }
   } catch (e) { toast('The app did not respond.'); }
   ntBusy = false; await loadNet(true); refresh();

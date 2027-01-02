@@ -60,9 +60,25 @@ See [Install](#install) to get started.
   `~/.config/autostart/dev.llamaxui.LlamaServer.desktop` which runs `llama-xui --hidden`), Quit and stop server.
 - Without the tray library, or on a desktop with no tray host, the app still works; closing the window then quits
   instead of hiding, so a window is never stranded invisible. It asks whether to keep the model server running.
-- The backend listens on `127.0.0.1` only (port `gui_port`, default 27184) inside the app process. If the port is
+- The backend listens on `127.0.0.1` (port `gui_port`, default 27184) inside the app process; the network access above
+  is a second listener that exists only while it is turned on. If the port is
   taken the app says so and exits. Requests are checked for a loopback `Host` header and POSTs need `X-XUI: 1`.
   Model-folder path checks guard delete, open-folder and model selection.
+
+## Open the app from another device
+
+Under **Network**, set a password and turn on **Open this app from my network**. The page shows the addresses to open,
+such as `http://my-pc.local:27284` (port `remote_port` in `config.json`, default `gui_port` + 100). After signing in you
+get the same pages as on the server computer.
+
+- Anyone with the password can control the server and delete models. Extra arguments and the slot save path are read-only
+  there, because they can make `llama-server` run commands or write files. Opening folders, installing updates, setup,
+  firewall changes and managing this access work only on the server computer.
+- Traffic is plain HTTP: the password can be read by others on the same network. Use it at home, not on public Wi-Fi,
+  and do not reuse an important password.
+- Only devices with a private network address are answered. Five wrong passwords pause that device for a minute.
+- It works while the app is running, also hidden in the tray. A login lasts up to 7 days, and ends when the app restarts
+  or the password changes.
 
 ## Use it from another device
 

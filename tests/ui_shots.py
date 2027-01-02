@@ -140,6 +140,7 @@ if a.only == "readme":   # docs/screenshot.webp: sample data only, nothing from 
     status = {"service": {"name": "llama-server", "active": "active", "setup": "done", "uptime": 11520, "pid": 4242, "wrapper": True}, "state": "running",
               "props": {"model_alias": "gemma-3-4b-it-Q4_K_M", "model_ftype": "Q4_K - Medium", "modalities": {"vision": True}, "model_path": demo},
               "slots": [{"is_processing": False, "n_ctx": 32768}], "requests": reqs, "selected": {"kind": "file", "value": demo},
+              "memory": {"total": 128 << 30, "used": 61 << 30, "process": 2 << 30, "gpu": 52 << 30},
               "gpus": [{"card": "card1", "vram_total": 16 << 30, "vram_used": int(5.2 * (1 << 30)), "gtt_used": 0, "busy": 12, "temp": 46.0,
                         "power": 38.0, "power_cap": 220.0, "sclk": 940.0}],
               "endpoints": {"chat": "http://127.0.0.1:8080/", "local": "http://127.0.0.1:8080/v1", "lan": None, "model": "gemma-3-4b-it-Q4_K_M", "api_key": False},

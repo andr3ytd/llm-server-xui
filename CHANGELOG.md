@@ -2,6 +2,17 @@
 
 Notable changes in each version. The app shows these notes before it installs an update.
 
+## 1.8.0
+
+### Added
+
+- **Open this app from another device** on your network, to check activity and control the server from its browser.
+  Turn it on under **Network** and set a password; it is off until you do. Opening folders, installing updates, setup,
+  firewall changes and the password itself stay on the server computer. Traffic is not encrypted, so use it only on a
+  network you trust.
+- **Activity** shows system RAM, and how much of it the model server uses, including the part the GPU holds. On
+  computers with shared memory, such as Ryzen AI Max, that is where models are.
+
 ## 1.7.2
 
 ### Fixed
