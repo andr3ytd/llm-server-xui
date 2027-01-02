@@ -1,6 +1,10 @@
 # Llama Server (llama-xui)
 
-A Linux desktop app for running local LLMs with `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp).
+The goal: an easy-to-use graphical interface for anyone who wants to turn their computer into a local AI server,
+on consumer-grade hardware. You should not need deep knowledge of AI or coding to use it, and it may also offer features
+for people who code or use the command line, so that it is powerful for beginners and power users alike.
+
+It is a Linux desktop app for running local LLMs with `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp).
 Pick a model, load it and watch it work, without editing command lines or systemd units each time.
 
 ![Activity page: a loaded model, its API address, token speeds, context use, GPU memory and load, and recent requests](docs/screenshot.webp)

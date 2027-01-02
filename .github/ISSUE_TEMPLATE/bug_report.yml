@@ -1,0 +1,65 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security problems, do not open an issue: see [SECURITY.md](https://github.com/andr3ytd/llm-server-xui/blob/main/SECURITY.md).
+        Issues are public. Remove passwords, access keys and personal paths from anything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, step by step, and what you saw.
+      placeholder: |
+        1. Open Models
+        2. Press Load on ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown at the bottom of the Settings page.
+      placeholder: "1.8.0"
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution and desktop
+      placeholder: Ubuntu 24.04, GNOME
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - .deb package
+        - .rpm package
+        - Arch package
+        - make install
+        - make run (development copy)
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and llama-server build
+      description: For problems with loading models, speed or GPU stats.
+      placeholder: AMD RX 7900 XTX, the Vulkan build that Set up downloaded
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The live log on the Activity page, or `journalctl -u llama-server -n 100`.
+      render: text
